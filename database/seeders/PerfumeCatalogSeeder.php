@@ -32,15 +32,15 @@ class PerfumeCatalogSeeder extends Seeder
 
         // [nombre, categoría, unidad, precio, lleva inventario]
         // Precios tomados de las notas de venta de noviembre 2026. En 0 los que aún no tienen precio.
-        // Envases (Carlos, Imelda, Teens…) llevan inventario; rellenos y gramos no.
+        // Envases (C. = Carlos, I. = Imelda, T. = Teens…) llevan inventario; rellenos y gramos no.
         $products = [
-            ['CARLOS 40ML', 'Perfume Carlos', 'pza', 209, true],
-            ['CARLOS 70ML', 'Perfume Carlos', 'pza', 305, true],
-            ['CARLOS 120ML', 'Perfume Carlos', 'pza', 385, true],
-            ['IMELDA 40ML', 'Perfume Imelda', 'pza', 209, true],
-            ['IMELDA 70ML', 'Perfume Imelda', 'pza', 305, true],
-            ['IMELDA 120ML', 'Perfume Imelda', 'pza', 385, true],
-            ['TEENS 60ML', 'Perfume Teens', 'pza', 269, true],
+            ['C. 40ML', 'Perfume C.', 'pza', 209, true],
+            ['C. 70ML', 'Perfume C.', 'pza', 305, true],
+            ['C. 120ML', 'Perfume C.', 'pza', 385, true],
+            ['I. 40ML', 'Perfume I.', 'pza', 209, true],
+            ['I. 70ML', 'Perfume I.', 'pza', 305, true],
+            ['I. 120ML', 'Perfume I.', 'pza', 385, true],
+            ['T. 60ML', 'Perfume T.', 'pza', 269, true],
             ['ESENCIEROS', 'Esencias', 'pza', 135, true],
             ['AFTERSHAVE', 'Cuidado personal', 'pza', 0, true],
             ['DESODORANTE DAMA', 'Desodorantes', 'pza', 55, true],

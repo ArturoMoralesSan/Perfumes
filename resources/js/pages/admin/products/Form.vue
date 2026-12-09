@@ -69,7 +69,7 @@ const submit = () => {
                     </div>
                     <div class="admin-form-group">
                         <label class="admin-form-label" for="name">Nombre *</label>
-                        <input id="name" v-model="form.name" type="text" class="admin-form-input" :class="{ 'has-error': form.errors.name }" placeholder="Ej. CARLOS 70ML" />
+                        <input id="name" v-model="form.name" type="text" class="admin-form-input" :class="{ 'has-error': form.errors.name }" placeholder="Ej. C. 70ML" />
                         <p v-if="form.errors.name" class="admin-form-error">{{ form.errors.name }}</p>
                     </div>
                     <div class="admin-form-group">

@@ -42,7 +42,7 @@ class NotificationsTest extends TestCase
         $this->encargado = $this->user('encargado', $this->matriz->id);
         $this->vendedor = $this->user('vendedor', $this->matriz->id);
 
-        $this->carlos = Product::where('name', 'CARLOS 70ML')->first();
+        $this->carlos = Product::where('name', 'C. 70ML')->first();
         $this->carlos->update(['price' => 100, 'min_stock' => 3]);
 
         $this->actingAs($this->super)->post('/admin/inventory/entry', [

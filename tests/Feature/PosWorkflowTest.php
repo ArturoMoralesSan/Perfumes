@@ -55,7 +55,7 @@ class PosWorkflowTest extends TestCase
         $this->vendedor = $this->user('vendedor', $this->matriz->id);
         $this->vendedorCentro = $this->user('vendedor', $this->centro->id);
 
-        $this->carlos = Product::where('name', 'CARLOS 70ML')->first();
+        $this->carlos = Product::where('name', 'C. 70ML')->first();
         $this->carlos->update(['price' => 350]);
     }
 

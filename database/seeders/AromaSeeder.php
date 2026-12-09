@@ -65,9 +65,9 @@ class AromaSeeder extends Seeder
         // Productos que se venden con fragancia (el resto: atomizadores, cremas, bolsas, balón…).
         Product::query()
             ->where(fn ($q) => $q
-                ->where('name', 'like', 'CARLOS%')
-                ->orWhere('name', 'like', 'IMELDA%')
-                ->orWhere('name', 'like', 'TEENS%')
+                ->where('name', 'like', 'C. %')
+                ->orWhere('name', 'like', 'I. %')
+                ->orWhere('name', 'like', 'T. %')
                 ->orWhere('name', 'like', 'RELLENO%')
                 ->orWhere('name', 'like', 'DESODORANTE%')
                 ->orWhereIn('name', ['ESENCIEROS', 'GRAMOS EXTRAS', 'BODY MIST', 'MUESTRA 25ML', 'BIG POCKET']))
