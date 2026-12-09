@@ -9,12 +9,14 @@ use App\Models\Sale;
 use App\Models\SaleCancellationRequest;
 use App\Services\CashClosingService;
 use App\Support\BranchAccess;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
  * Cierres diarios por sucursal: efectivo, tarjeta, transferencia y por vendedor.
@@ -138,6 +140,28 @@ class CashClosingController extends Controller
         $user = $request->user();
         BranchAccess::ensure($user, $closing->branch_id);
 
+        $data = $this->detail($closing, $service);
+
+        return Inertia::render('admin/pos/closings/Show', [
+            ...$data,
+            'canReopen' => $user->can('closings.reopen'),
+        ]);
+    }
+
+    /**
+     * PDF del cierre del día (arqueo, formas de pago, vendedores, productos y ventas).
+     */
+    public function pdf(Request $request, CashClosing $closing, CashClosingService $service): HttpResponse
+    {
+        BranchAccess::ensure($request->user(), $closing->branch_id);
+
+        return Pdf::loadView('pos.closing-pdf', [...$this->detail($closing, $service), 'appName' => config('app.name')])
+            ->setPaper('letter')
+            ->stream("cierre_{$closing->branch?->name}_{$closing->closing_date->format('Y-m-d')}.pdf");
+    }
+
+    private function detail(CashClosing $closing, CashClosingService $service): array
+    {
         $closing->load(['branch:id,name', 'closedBy:id,name']);
 
         $current = $service->summary($closing->branch_id, CarbonImmutable::parse($closing->closing_date));
@@ -150,14 +174,13 @@ class CashClosingController extends Controller
             ->orderBy('sold_at')
             ->get(['id', 'folio', 'seller_id', 'total', 'status', 'sold_at']);
 
-        return Inertia::render('admin/pos/closings/Show', [
+        return [
             'closing' => $closing,
             'products' => $current['products'],
             'sales' => $sales,
             // Si después del cierre se aprobó alguna cancelación, el total actual difiere.
             'currentTotal' => $current['total_sales'],
-            'canReopen' => $user->can('closings.reopen'),
-        ]);
+        ];
     }
 
     /**

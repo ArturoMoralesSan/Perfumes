@@ -82,11 +82,11 @@ class CashClosingService
         $products = SaleItem::query()
             ->whereIn('sale_id', $saleIds)
             ->join('products', 'products.id', '=', 'sale_items.product_id')
-            ->select('products.id', 'products.name', DB::raw('SUM(sale_items.quantity) as quantity'), DB::raw('SUM(sale_items.subtotal) as total'))
-            ->groupBy('products.id', 'products.name')
+            ->select('products.id', 'products.name', 'products.unit', DB::raw('SUM(sale_items.quantity) as quantity'), DB::raw('SUM(sale_items.subtotal) as total'))
+            ->groupBy('products.id', 'products.name', 'products.unit')
             ->orderByDesc('quantity')
             ->get()
-            ->map(fn ($r) => ['id' => $r->id, 'name' => $r->name, 'quantity' => (int) $r->quantity, 'total' => round((float) $r->total, 2)])
+            ->map(fn ($r) => ['id' => $r->id, 'name' => $r->name, 'unit' => $r->unit, 'quantity' => (int) $r->quantity, 'total' => round((float) $r->total, 2)])
             ->all();
 
         return [

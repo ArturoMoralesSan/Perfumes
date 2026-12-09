@@ -117,6 +117,10 @@ Route::middleware(['auth', 'verified'])
             ->name('closings.show')
             ->middleware('permission:closings.view');
 
+        Route::get('closings/{closing}/pdf', [CashClosingController::class, 'pdf'])
+            ->name('closings.pdf')
+            ->middleware('permission:closings.view');
+
         Route::delete('closings/{closing}', [CashClosingController::class, 'destroy'])
             ->name('closings.destroy')
             ->middleware('permission:closings.reopen');

@@ -417,6 +417,11 @@ class PosWorkflowTest extends TestCase
         $this->assertSame(3, Sale::whereNotNull('cash_closing_id')->count());
         $this->assertSame(4, $closing->seller_totals[0]['items_count']);
 
+        // PDF del cierre
+        $pdf = $this->actingAs($this->vendedor)->get("/admin/closings/{$closing->id}/pdf")->assertOk();
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+        $this->actingAs($this->vendedorCentro)->get("/admin/closings/{$closing->id}/pdf")->assertForbidden();
+
         // Día cerrado: no más ventas
         $this->sell($this->vendedor, 1, [['payment_method_id' => $this->method('cash'), 'amount' => 350]])
             ->assertSessionHasErrors('sale');

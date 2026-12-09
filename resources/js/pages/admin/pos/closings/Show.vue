@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, Printer, RotateCcw } from 'lucide-vue-next';
+import { ArrowLeft, FileText, RotateCcw } from 'lucide-vue-next';
 import Swal from 'sweetalert2';
 
 import { dateOnly, dateTime, money, saleStatusBadge } from '@/lib/pos';
@@ -40,7 +40,7 @@ const reopen = async () => {
 };
 
 const c = props.closing;
-const printPage = (): void => window.print();
+const pdfUrl = admin.closings.pdf(props.closing.id).url;
 </script>
 
 <template>
@@ -55,7 +55,7 @@ const printPage = (): void => window.print();
             </div>
             <div class="admin-page-header-actions no-print">
                 <Link :href="admin.closings.index().url" class="admin-btn admin-btn-secondary"><ArrowLeft :size="14" /> Cierres</Link>
-                <button type="button" class="admin-btn admin-btn-secondary" @click="printPage"><Printer :size="14" /> Imprimir</button>
+                <a :href="pdfUrl" target="_blank" class="admin-btn admin-btn-primary"><FileText :size="14" /> PDF del cierre</a>
                 <button v-if="canReopen" type="button" class="admin-btn admin-btn-danger" @click="reopen"><RotateCcw :size="14" /> Reabrir día</button>
             </div>
         </div>
