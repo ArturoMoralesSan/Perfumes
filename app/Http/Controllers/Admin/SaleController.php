@@ -9,6 +9,7 @@ use App\Models\SaleCancellationRequest;
 use App\Models\User;
 use App\Services\SaleCancellationService;
 use App\Support\BranchAccess;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,7 @@ use Illuminate\View\View;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 /**
  * Ventas físicas: listado, detalle, ticket y solicitud de cancelación.
@@ -117,6 +119,20 @@ class SaleController extends Controller
         $sale->load(['branch', 'seller:id,name', 'items.product:id,name,unit', 'items.aroma:id,code,name', 'payments.paymentMethod:id,name']);
 
         return view('pos.ticket', ['sale' => $sale, 'appName' => config('app.name')]);
+    }
+
+    /**
+     * PDF tamaño carta de la venta (además del ticket térmico).
+     */
+    public function pdf(Request $request, Sale $sale): HttpResponse
+    {
+        BranchAccess::ensure($request->user(), $sale->branch_id);
+
+        $sale->load(['branch', 'seller:id,name', 'items.product:id,code,name,unit', 'items.aroma:id,code,name', 'payments.paymentMethod:id,name']);
+
+        return Pdf::loadView('pos.sale-pdf', ['sale' => $sale, 'appName' => config('app.name')])
+            ->setPaper('letter')
+            ->stream("venta_{$sale->folio}.pdf");
     }
 
     /**

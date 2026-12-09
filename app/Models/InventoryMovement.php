@@ -16,17 +16,23 @@ class InventoryMovement extends Model
         'cancelacion' => 'Cancelación de venta',
         'traspaso_salida' => 'Traspaso (salida)',
         'traspaso_entrada' => 'Traspaso (entrada)',
+        'a_vitrina' => 'Cajón → vitrina',
+        'a_cajon' => 'Vitrina → cajón',
     ];
+
+    /** Dónde quedan las piezas que entran. */
+    public const LOCATIONS = ['vitrina' => 'Vitrina', 'cajon' => 'Cajón'];
 
     protected $fillable = [
         'branch_id', 'product_id', 'user_id', 'type', 'quantity',
-        'stock_before', 'stock_after', 'reference_type', 'reference_id', 'notes',
+        'stock_before', 'stock_after', 'showcase_change', 'reference_type', 'reference_id', 'notes',
     ];
 
     protected $casts = [
         'quantity' => 'integer',
         'stock_before' => 'integer',
         'stock_after' => 'integer',
+        'showcase_change' => 'integer',
     ];
 
     protected $appends = ['type_label'];

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { ArrowLeft, Ban, Plus, Printer } from 'lucide-vue-next';
+import { ArrowLeft, Ban, FileText, Plus, Printer } from 'lucide-vue-next';
 import { onMounted, ref, watch } from 'vue';
 
 import { dateTime, money, requestStatus, saleStatusBadge } from '@/lib/pos';
@@ -86,6 +86,7 @@ const reject = () => reviewForm.post(admin.cancellations.reject(props.pendingReq
             <div class="admin-page-header-actions">
                 <Link :href="admin.sales.index().url" class="admin-btn admin-btn-secondary"><ArrowLeft :size="14" /> Ventas</Link>
                 <button type="button" class="admin-btn admin-btn-secondary" @click="printTicket"><Printer :size="14" /> Imprimir ticket</button>
+                <a :href="admin.sales.pdf(sale.id).url" target="_blank" class="admin-btn admin-btn-secondary"><FileText :size="14" /> PDF</a>
                 <Link :href="admin.pos.index().url" class="admin-btn admin-btn-primary"><Plus :size="14" /> Nueva venta</Link>
             </div>
         </div>
@@ -114,7 +115,6 @@ const reject = () => reviewForm.post(admin.cancellations.reject(props.pendingReq
                                 <td>
                                     {{ item.product?.name }}
                                     <span v-if="item.aroma" class="badge badge-purple" style="margin-left: 4px">{{ item.aroma.code }} · {{ item.aroma.name }}</span>
-                                    <span v-if="item.is_concentrated" class="badge badge-amber" style="margin-left: 4px">Concentrado</span>
                                 </td>
                                 <td class="center">{{ item.quantity }}</td>
                                 <td class="num">{{ money(item.unit_price) }}</td>

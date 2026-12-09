@@ -13,6 +13,7 @@ use App\Support\BranchAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -76,6 +77,7 @@ class StockTransferController extends Controller
             'canAllBranches' => BranchAccess::all($user),
             'products' => Product::query()
                 ->where('is_active', true)
+                ->where('track_stock', true)
                 ->orderBy('category')
                 ->orderBy('name')
                 ->get(['id', 'code', 'name', 'category', 'unit'])
@@ -96,7 +98,7 @@ class StockTransferController extends Controller
             'to_branch_id' => ['required', 'integer', 'exists:branches,id'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
+            'items.*.product_id' => ['required', 'integer', 'distinct', Rule::exists('products', 'id')->where('track_stock', true)],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
         ], [
             'to_branch_id.required' => 'Selecciona la sucursal destino.',

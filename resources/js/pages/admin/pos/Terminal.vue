@@ -13,9 +13,10 @@ interface Product {
     category: string | null;
     unit: string;
     price: number;
-    /** Precio si el cliente lo pide con fragancia concentrada (null = no se ofrece). */
-    concentrated_price: number | null;
-    stock: number;
+    /** Lleva inventario (envases). Rellenos y gramos no: stock = null. */
+    track_stock: boolean;
+    stock: number | null;
+    showcase: number | null;
     is_refillable: boolean;
 }
 
@@ -35,7 +36,6 @@ interface PaymentMethod {
 interface CartLine {
     product: Product;
     aroma: Aroma | null;
-    concentrated: boolean;
     quantity: number;
 }
 
@@ -118,10 +118,12 @@ const inCart = (id: number): number =>
 
 const gramsProduct = computed(() => props.products.find((p) => p.unit === 'g') ?? null);
 
-/** Precio unitario de la línea: normal o con fragancia concentrada. */
-const unitPrice = (l: CartLine): number => (l.concentrated && l.product.concentrated_price ? l.product.concentrated_price : l.product.price);
+const unitPrice = (l: CartLine): number => l.product.price;
 
-const addLine = (product: Product, aroma: Aroma | null, qty = 1, concentrated = false): boolean => {
+/** Piezas que aún se pueden vender (Infinity si el producto no lleva inventario). */
+const available = (product: Product): number => (product.track_stock ? (product.stock ?? 0) - inCart(product.id) : Infinity);
+
+const addLine = (product: Product, aroma: Aroma | null, qty = 1): boolean => {
     errorMsg.value = null;
 
     if (product.price <= 0) {
@@ -130,22 +132,18 @@ const addLine = (product: Product, aroma: Aroma | null, qty = 1, concentrated = 
         return false;
     }
 
-    if (inCart(product.id) + qty > product.stock) {
-        errorMsg.value = `Sin existencia suficiente de "${product.name}" (disponible: ${product.stock - inCart(product.id)}).`;
+    if (qty > available(product)) {
+        errorMsg.value = `Sin existencia suficiente de "${product.name}" (disponible: ${available(product)}).`;
 
         return false;
     }
 
-    concentrated = concentrated && !!product.concentrated_price;
-
-    const line = cart.value.find(
-        (l) => l.product.id === product.id && (l.aroma?.id ?? null) === (aroma?.id ?? null) && l.concentrated === concentrated,
-    );
+    const line = cart.value.find((l) => l.product.id === product.id && (l.aroma?.id ?? null) === (aroma?.id ?? null));
 
     if (line) {
         line.quantity += qty;
     } else {
-        cart.value.push({ product, aroma, concentrated, quantity: qty });
+        cart.value.push({ product, aroma, quantity: qty });
     }
 
     return true;
@@ -163,7 +161,7 @@ const add = (product: Product): void => {
 };
 
 const increment = (line: CartLine): void => {
-    addLine(line.product, line.aroma, 1, line.concentrated);
+    addLine(line.product, line.aroma, 1);
 };
 
 const setQty = (line: CartLine, qty: number): void => {
@@ -171,9 +169,9 @@ const setQty = (line: CartLine, qty: number): void => {
     const value = Math.max(1, Math.floor(Number(qty) || 1));
     const others = inCart(line.product.id) - line.quantity;
 
-    if (value + others > line.product.stock) {
-        errorMsg.value = `Sin existencia suficiente de "${line.product.name}" (disponible: ${line.product.stock - others}).`;
-        line.quantity = Math.max(1, line.product.stock - others);
+    if (line.product.track_stock && value + others > (line.product.stock ?? 0)) {
+        errorMsg.value = `Sin existencia suficiente de "${line.product.name}" (disponible: ${(line.product.stock ?? 0) - others}).`;
+        line.quantity = Math.max(1, (line.product.stock ?? 0) - others);
 
         return;
     }
@@ -189,7 +187,6 @@ const aromaGender = ref<string | null>(null);
 const pickedAroma = ref<Aroma | null>(null);
 const pickerQty = ref(1);
 const extraGrams = ref<number | null>(null);
-const pickerConcentrated = ref(false);
 const aromaInput = ref<HTMLInputElement | null>(null);
 
 const genderLabel: Record<string, string> = { M: 'Caballero', F: 'Dama', MF: 'Unisex' };
@@ -218,7 +215,6 @@ const openPicker = (product: Product, line: CartLine | null = null): void => {
     pickedAroma.value = line?.aroma ?? null;
     pickerQty.value = line ? line.quantity : 1;
     extraGrams.value = null;
-    pickerConcentrated.value = line?.concentrated ?? false;
     nextTick(() => aromaInput.value?.focus());
 };
 
@@ -248,9 +244,8 @@ const confirmPicker = (): void => {
     }
 
     if (line) {
-        // Cambiar fragancia (y si va concentrada) de una línea existente
+        // Cambiar la fragancia de una línea existente
         line.aroma = aroma;
-        line.concentrated = pickerConcentrated.value && !!product.concentrated_price;
         closePicker();
 
         return;
@@ -258,7 +253,7 @@ const confirmPicker = (): void => {
 
     const qty = Math.max(1, Math.floor(Number(pickerQty.value) || 1));
 
-    if (!addLine(product, aroma, qty, pickerConcentrated.value)) {
+    if (!addLine(product, aroma, qty)) {
         return;
     }
 
@@ -432,7 +427,7 @@ const submit = (): void => {
         discount: props.canDiscount ? Number(discount.value) || 0 : 0,
         notes: notes.value || null,
         cash_received: cashAmount.value > 0 ? Number(cashReceived.value || cashAmount.value) : null,
-        items: cart.value.map((l) => ({ product_id: l.product.id, aroma_id: l.aroma?.id ?? null, concentrated: l.concentrated, quantity: l.quantity })),
+        items: cart.value.map((l) => ({ product_id: l.product.id, aroma_id: l.aroma?.id ?? null, quantity: l.quantity })),
         payments: payments.value
             .filter((p) => Number(p.amount) > 0)
             .map((p) => ({
@@ -529,7 +524,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                         :key="p.id"
                         type="button"
                         class="pos-card"
-                        :class="{ disabled: p.stock - inCart(p.id) <= 0 || p.price <= 0, selected: inCart(p.id) > 0 }"
+                        :class="{ disabled: available(p) <= 0 || p.price <= 0, selected: inCart(p.id) > 0 }"
                         @click="add(p)"
                     >
                         <span class="pos-card-code">
@@ -538,9 +533,10 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                         </span>
                         <span class="pos-card-name">{{ p.name }}</span>
                         <span class="pos-card-price">{{ p.price > 0 ? money(p.price) : 'Sin precio' }}{{ p.unit === 'g' ? ' /g' : '' }}</span>
-                        <span class="pos-card-stock" :class="{ low: p.stock <= 0 }">
-                            Exist.: {{ p.stock - inCart(p.id) }} {{ p.unit }}
+                        <span v-if="p.track_stock" class="pos-card-stock" :class="{ low: available(p) <= 0 }">
+                            Exist.: {{ available(p) }} {{ p.unit }}<template v-if="p.showcase !== null"> · vitrina {{ p.showcase }}</template>
                         </span>
+                        <span v-else class="pos-card-stock">Sin inventario</span>
                         <span v-if="inCart(p.id)" class="pos-card-qty">{{ inCart(p.id) }}</span>
                     </button>
 
@@ -560,23 +556,13 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                 </div>
 
                 <div class="pos-lines">
-                    <div v-for="line in cart" :key="line.product.id + '-' + (line.aroma?.id ?? 0) + (line.concentrated ? '-c' : '')" class="pos-line">
+                    <div v-for="line in cart" :key="line.product.id + '-' + (line.aroma?.id ?? 0)" class="pos-line">
                         <div class="pos-line-info">
                             <strong>{{ line.product.name }}</strong>
                             <button v-if="line.product.is_refillable" type="button" class="pos-aroma" title="Cambiar fragancia" @click="openPicker(line.product, line)">
                                 {{ line.aroma?.code }} · {{ line.aroma?.name }}
                             </button>
                             <span v-else class="pos-aroma empty">Producto cerrado</span>
-                            <button
-                                v-if="line.product.concentrated_price"
-                                type="button"
-                                class="pos-conc"
-                                :class="{ on: line.concentrated }"
-                                :title="line.concentrated ? 'Cambiar a fragancia normal' : 'Cambiar a fragancia concentrada'"
-                                @click="line.concentrated = !line.concentrated"
-                            >
-                                {{ line.concentrated ? 'Concentrado' : 'Normal' }}
-                            </button>
                             <span class="muted">{{ money(unitPrice(line)) }} c/u</span>
                         </div>
                         <div class="pos-line-qty">
@@ -754,15 +740,6 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                     <p v-if="!filteredAromas.length" class="muted" style="padding: 14px; text-align: center">Sin fragancias con esa búsqueda.</p>
                 </div>
 
-                <div v-if="picker.product.concentrated_price" class="conc-choice">
-                    <button type="button" :class="{ active: !pickerConcentrated }" @click="pickerConcentrated = false">
-                        Normal<small>{{ money(picker.product.price) }}</small>
-                    </button>
-                    <button type="button" :class="{ active: pickerConcentrated }" @click="pickerConcentrated = true">
-                        Concentrado<small>{{ money(picker.product.concentrated_price) }}</small>
-                    </button>
-                </div>
-
                 <div v-if="!picker.line" class="aroma-foot">
                     <label class="pos-field">
                         <span>{{ isGrams ? 'Gramos' : 'Piezas' }}</span>
@@ -777,7 +754,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                 <div v-if="errorMsg" class="alert alert-error aroma-error">{{ errorMsg }}</div>
 
                 <button type="button" class="pos-pay aroma-confirm" :disabled="!pickedAroma" @click="confirmPicker">
-                    <span>{{ pickedAroma ? `${picker.line ? 'Usar' : 'Agregar con'} ${pickedAroma.code} · ${pickedAroma.name}${pickerConcentrated && picker.product.concentrated_price ? ' (concentrada)' : ''}` : 'Elige una fragancia' }}</span>
+                    <span>{{ pickedAroma ? `${picker.line ? 'Usar' : 'Agregar con'} ${pickedAroma.code} · ${pickedAroma.name}` : 'Elige una fragancia' }}</span>
                 </button>
             </div>
         </div>
@@ -1272,58 +1249,6 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
     font-size: 10px;
     font-weight: 700;
     text-align: left;
-}
-
-.pos-conc {
-    align-self: flex-start;
-    margin-top: 2px;
-    padding: 1px 7px;
-    border: 1px solid #dde3ec;
-    background: #fff;
-    color: #64748b;
-    font-size: 10px;
-    font-weight: 700;
-    cursor: pointer;
-    border-radius: 6px;
-}
-
-.pos-conc.on {
-    border-color: #f2a93b;
-    background: #fff7e9;
-    color: #b26b00;
-}
-
-.conc-choice {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-top: 10px;
-}
-
-.conc-choice button {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 8px;
-    border: 1px solid #dde3ec;
-    background: #fff;
-    color: #182962;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-    border-radius: 10px;
-}
-
-.conc-choice button small {
-    color: #64748b;
-    font-size: 12px;
-    font-weight: 500;
-}
-
-.conc-choice button.active {
-    border-color: #006cff;
-    background: #e8f1ff;
-    color: #006cff;
 }
 
 .pos-kind {

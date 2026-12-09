@@ -40,7 +40,7 @@
     <hr>
     <table>
         @foreach ($sale->items as $item)
-            <tr><td colspan="2">{{ $item->product?->name }}@if ($item->aroma) <br>&nbsp;&nbsp;{{ $item->aroma->code }} {{ $item->aroma->name }}@if ($item->is_concentrated) (CONCENTRADO)@endif @endif</td></tr>
+            <tr><td colspan="2">{{ $item->product?->name }}@if ($item->aroma) <br>&nbsp;&nbsp;{{ $item->aroma->code }} {{ $item->aroma->name }}@endif</td></tr>
             <tr>
                 <td>{{ $item->quantity }} x ${{ number_format($item->unit_price, 2) }}</td>
                 <td class="r">${{ number_format($item->subtotal, 2) }}</td>

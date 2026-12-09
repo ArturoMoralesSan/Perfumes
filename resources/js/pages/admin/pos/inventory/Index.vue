@@ -41,7 +41,7 @@ const actions = props.canEntry
     <Head title="Existencias" />
 
     <div class="admin-page">
-        <PageHeader eyebrow="Inventario" title="Existencias" subtitle="Stock actual por sucursal. En rojo, productos en o por debajo del mínimo." :actions="actions" />
+        <PageHeader eyebrow="Inventario" title="Existencias" subtitle="Existencia por sucursal en vitrina y cajón. En rojo, productos en o por debajo del mínimo. Los rellenos y los gramos no llevan inventario." :actions="actions" />
 
         <form class="pos-filters" @submit.prevent="search">
             <label v-if="canAllBranches">
@@ -78,7 +78,9 @@ const actions = props.canEntry
                             <th>Categoría</th>
                             <th class="num">Precio</th>
                             <th class="num">Mínimo</th>
-                            <th v-for="b in branches" :key="b.id" class="num">{{ branches.length > 1 ? b.name : 'Existencia' }}</th>
+                            <th class="num">Vitrina</th>
+                            <th class="num">Cajón</th>
+                            <th v-for="b in branches" :key="b.id" class="num">{{ branches.length > 1 ? b.name : 'Total' }}</th>
                             <th v-if="branches.length > 1" class="num">Total</th>
                             <th></th>
                         </tr>
@@ -93,6 +95,8 @@ const actions = props.canEntry
                             <td>{{ r.category }}</td>
                             <td class="num">{{ money(r.price) }}</td>
                             <td class="num">{{ r.min_stock }}</td>
+                            <td class="num">{{ num(r.showcase) }}</td>
+                            <td class="num">{{ num(r.drawer) }}</td>
                             <td v-for="b in branches" :key="b.id" class="num">
                                 <strong :style="r.stocks[b.id] <= r.min_stock ? 'color: var(--sc-page-red)' : ''">{{ num(r.stocks[b.id]) }}</strong>
                                 <span class="muted"> {{ r.unit }}</span>

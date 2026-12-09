@@ -22,6 +22,10 @@ class InventoryService
 {
     /**
      * Mueve existencias (cantidad con signo) y registra el movimiento.
+     *
+     * - Productos sin inventario (rellenos, gramos): no se mueve nada y devuelve null.
+     * - Salidas: se toman primero de la vitrina y lo que falte del cajón.
+     * - Entradas: van al cajón, salvo que se indique la vitrina ($location).
      */
     public function move(
         int $branchId,
@@ -32,9 +36,14 @@ class InventoryService
         ?string $notes = null,
         ?int $userId = null,
         bool $allowNegative = false,
-    ): InventoryMovement {
+        string $location = 'cajon',
+    ): ?InventoryMovement {
         if (DB::transactionLevel() === 0) {
             throw new RuntimeException('InventoryService::move debe ejecutarse dentro de una transacción.');
+        }
+
+        if (! $this->tracksStock($productId)) {
+            return null;
         }
 
         $stock = $this->lockedStock($branchId, $productId);
@@ -50,12 +59,91 @@ class InventoryService
             );
         }
 
-        $stock->update(['stock' => $after]);
+        $showcaseBefore = $stock->showcase;
+        $showcase = $quantity < 0
+            ? max($showcaseBefore + $quantity, 0)
+            : $showcaseBefore + ($location === 'vitrina' ? $quantity : 0);
+        $showcase = min($showcase, max($after, 0));
+
+        $stock->update(['stock' => $after, 'showcase' => $showcase]);
 
         if ($quantity < 0) {
             $this->notifyIfLow($branchId, $productId, $before, $after, $type);
         }
 
+        return $this->record($branchId, $productId, $type, $quantity, $before, $after, $showcase - $showcaseBefore, $reference, $notes, $userId);
+    }
+
+    /**
+     * Conteo físico: deja la existencia en lo contado en vitrina y cajón.
+     * Devuelve null si no hubo diferencia.
+     */
+    public function setTo(int $branchId, int $productId, int $showcase, int $drawer, ?string $notes = null): ?InventoryMovement
+    {
+        if (! $this->tracksStock($productId)) {
+            return null;
+        }
+
+        $stock = $this->lockedStock($branchId, $productId);
+        $before = $stock->stock;
+        $showcaseBefore = $stock->showcase;
+        $after = $showcase + $drawer;
+
+        if ($after === $before && $showcase === $showcaseBefore) {
+            return null;
+        }
+
+        $stock->update(['stock' => $after, 'showcase' => $showcase]);
+
+        if ($after < $before) {
+            $this->notifyIfLow($branchId, $productId, $before, $after, 'ajuste');
+        }
+
+        return $this->record($branchId, $productId, 'ajuste', $after - $before, $before, $after, $showcase - $showcaseBefore, null, $notes, null);
+    }
+
+    /**
+     * Pasa piezas entre cajón y vitrina (no cambia el total de la sucursal).
+     */
+    public function relocate(int $branchId, int $productId, int $quantity, string $to, ?string $notes = null): ?InventoryMovement
+    {
+        if ($quantity <= 0 || ! $this->tracksStock($productId)) {
+            return null;
+        }
+
+        $stock = $this->lockedStock($branchId, $productId);
+        $available = $to === 'vitrina' ? $stock->stock - $stock->showcase : $stock->showcase;
+
+        if ($quantity > $available) {
+            $product = Product::withTrashed()->find($productId);
+            $from = $to === 'vitrina' ? 'el cajón' : 'la vitrina';
+
+            throw new RuntimeException("No hay suficientes piezas de \"{$product?->name}\" en {$from}. Disponible: {$available}.");
+        }
+
+        $change = $to === 'vitrina' ? $quantity : -$quantity;
+        $stock->update(['showcase' => $stock->showcase + $change]);
+
+        return $this->record($branchId, $productId, $to === 'vitrina' ? 'a_vitrina' : 'a_cajon', 0, $stock->stock, $stock->stock, $change, null, $notes, null);
+    }
+
+    public function tracksStock(int $productId): bool
+    {
+        return (bool) Product::withTrashed()->whereKey($productId)->value('track_stock');
+    }
+
+    private function record(
+        int $branchId,
+        int $productId,
+        string $type,
+        int $quantity,
+        int $before,
+        int $after,
+        int $showcaseChange,
+        ?Model $reference,
+        ?string $notes,
+        ?int $userId,
+    ): InventoryMovement {
         return InventoryMovement::create([
             'branch_id' => $branchId,
             'product_id' => $productId,
@@ -64,25 +152,11 @@ class InventoryService
             'quantity' => $quantity,
             'stock_before' => $before,
             'stock_after' => $after,
+            'showcase_change' => $showcaseChange,
             'reference_type' => $reference?->getMorphClass(),
             'reference_id' => $reference?->getKey(),
             'notes' => $notes,
         ]);
-    }
-
-    /**
-     * Ajuste a una cantidad contada físicamente. Devuelve null si no hubo diferencia.
-     */
-    public function setTo(int $branchId, int $productId, int $counted, ?string $notes = null): ?InventoryMovement
-    {
-        $stock = $this->lockedStock($branchId, $productId);
-        $diff = $counted - $stock->stock;
-
-        if ($diff === 0) {
-            return null;
-        }
-
-        return $this->move($branchId, $productId, $diff, 'ajuste', null, $notes, null, true);
     }
 
     /**

@@ -37,10 +37,11 @@ class InventoryController extends Controller
 
         $stocks = BranchStock::query()
             ->whereIn('branch_id', $visibleBranches->pluck('id'))
-            ->get(['branch_id', 'product_id', 'stock'])
+            ->get(['branch_id', 'product_id', 'stock', 'showcase'])
             ->groupBy('product_id');
 
         $rows = Product::query()
+            ->where('track_stock', true)
             ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
                 ->where('name', 'like', "%{$search}%")
                 ->orWhere('code', 'like', "%{$search}%")
@@ -49,9 +50,11 @@ class InventoryController extends Controller
             ->orderBy('name')
             ->get(['id', 'code', 'name', 'category', 'unit', 'price', 'min_stock', 'is_active'])
             ->map(function (Product $p) use ($stocks, $visibleBranches) {
+                $productStocks = $stocks[$p->id] ?? collect();
                 $byBranch = $visibleBranches->mapWithKeys(fn ($b) => [
-                    $b->id => (int) ($stocks[$p->id] ?? collect())->firstWhere('branch_id', $b->id)?->stock,
+                    $b->id => (int) $productStocks->firstWhere('branch_id', $b->id)?->stock,
                 ]);
+                $showcase = (int) $productStocks->whereIn('branch_id', $visibleBranches->pluck('id'))->sum('showcase');
 
                 $low = $byBranch->contains(fn ($s) => $s <= $p->min_stock);
 
@@ -66,6 +69,8 @@ class InventoryController extends Controller
                     'is_active' => $p->is_active,
                     'stocks' => $byBranch,
                     'total' => $byBranch->sum(),
+                    'showcase' => $showcase,
+                    'drawer' => max($byBranch->sum() - $showcase, 0),
                     'low' => $low,
                     'value' => round($byBranch->sum() * (float) $p->price, 2),
                 ];
@@ -145,7 +150,7 @@ class InventoryController extends Controller
         $user = $request->user();
         $branchId = BranchAccess::operatingId($request, $request->integer('branch_id') ?: null);
 
-        $stocks = BranchStock::query()->where('branch_id', $branchId)->pluck('stock', 'product_id');
+        $stocks = BranchStock::query()->where('branch_id', $branchId)->get()->keyBy('product_id');
 
         return Inertia::render('admin/pos/inventory/Entry', [
             'branch' => Branch::find($branchId)?->only(['id', 'name']),
@@ -154,10 +159,16 @@ class InventoryController extends Controller
             'type' => $request->input('type', 'entrada'),
             'products' => Product::query()
                 ->where('is_active', true)
+                ->where('track_stock', true)
                 ->orderBy('category')
                 ->orderBy('name')
                 ->get(['id', 'code', 'name', 'category', 'unit'])
-                ->map(fn ($p) => [...$p->toArray(), 'stock' => (int) ($stocks[$p->id] ?? 0)]),
+                ->map(fn ($p) => [
+                    ...$p->toArray(),
+                    'stock' => (int) $stocks->get($p->id)?->stock,
+                    'showcase' => (int) $stocks->get($p->id)?->showcase,
+                    'drawer' => (int) $stocks->get($p->id)?->drawer,
+                ]),
         ]);
     }
 
@@ -167,11 +178,14 @@ class InventoryController extends Controller
 
         $validated = $request->validate([
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
-            'type' => ['required', Rule::in(['entrada', 'ajuste', 'merma'])],
-            'notes' => [Rule::requiredIf(fn () => $request->input('type') !== 'entrada'), 'nullable', 'string', 'max:1000'],
+            'type' => ['required', Rule::in(['entrada', 'ajuste', 'merma', 'a_vitrina', 'a_cajon'])],
+            'location' => ['nullable', Rule::in(array_keys(InventoryMovement::LOCATIONS))],
+            'notes' => [Rule::requiredIf(fn () => in_array($request->input('type'), ['ajuste', 'merma'], true)), 'nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
-            'items.*.quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'items.*.product_id' => ['required', 'integer', 'distinct', Rule::exists('products', 'id')->where('track_stock', true)],
+            'items.*.quantity' => [Rule::requiredIf(fn () => $request->input('type') !== 'ajuste'), 'nullable', 'integer', 'min:0', 'max:1000000'],
+            'items.*.showcase' => [Rule::requiredIf(fn () => $request->input('type') === 'ajuste'), 'nullable', 'integer', 'min:0', 'max:1000000'],
+            'items.*.drawer' => [Rule::requiredIf(fn () => $request->input('type') === 'ajuste'), 'nullable', 'integer', 'min:0', 'max:1000000'],
         ], [
             'notes.required' => 'Indica el motivo del ajuste o la merma.',
             'items.required' => 'Captura la cantidad de al menos un producto.',
@@ -180,7 +194,7 @@ class InventoryController extends Controller
         $branchId = BranchAccess::operatingId($request, $validated['branch_id'] ?? null);
         BranchAccess::ensure($user, $branchId);
 
-        $items = collect($validated['items'])->filter(fn ($i) => $validated['type'] === 'ajuste' || $i['quantity'] > 0);
+        $items = collect($validated['items'])->filter(fn ($i) => $validated['type'] === 'ajuste' || ($i['quantity'] ?? 0) > 0);
 
         if ($items->isEmpty()) {
             return back()->withErrors(['items' => 'Captura la cantidad de al menos un producto.']);
@@ -191,12 +205,15 @@ class InventoryController extends Controller
                 $count = 0;
 
                 foreach ($items as $item) {
-                    $qty = (int) $item['quantity'];
+                    $qty = (int) ($item['quantity'] ?? 0);
+                    $notes = $validated['notes'] ?? null;
 
                     $movement = match ($validated['type']) {
-                        'entrada' => $inventory->move($branchId, $item['product_id'], $qty, 'entrada', null, $validated['notes'] ?? null),
-                        'merma' => $inventory->move($branchId, $item['product_id'], -$qty, 'merma', null, $validated['notes']),
-                        'ajuste' => $inventory->setTo($branchId, $item['product_id'], $qty, $validated['notes']),
+                        'entrada' => $inventory->move($branchId, $item['product_id'], $qty, 'entrada', null, $notes, location: $validated['location'] ?? 'cajon'),
+                        'merma' => $inventory->move($branchId, $item['product_id'], -$qty, 'merma', null, $notes),
+                        'ajuste' => $inventory->setTo($branchId, $item['product_id'], (int) $item['showcase'], (int) $item['drawer'], $notes),
+                        'a_vitrina' => $inventory->relocate($branchId, $item['product_id'], $qty, 'vitrina', $notes),
+                        'a_cajon' => $inventory->relocate($branchId, $item['product_id'], $qty, 'cajon', $notes),
                     };
 
                     $count += $movement ? 1 : 0;

@@ -21,9 +21,9 @@ import {
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import GpxThumbnail from '@/components/admin/GpxThumbnail.vue';
-import RouteMapCanvas from '@/components/landing/RouteMapCanvas.vue';
 import type { RouteDetailForm, RoutePointType } from '@/lib/routeDetail';
 import { isPlaced, kmShort, POINT_TYPES, pointTypeLabel } from '@/lib/routeDetail';
+import RouteMapCanvas from '@/components/landing/RouteMapCanvas.vue';
 
 const detail = defineModel<RouteDetailForm>({ required: true });
 

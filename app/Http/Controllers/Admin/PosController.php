@@ -34,14 +34,14 @@ class PosController extends Controller
         $branch = $branchId ? Branch::find($branchId) : null;
 
         $stocks = $branchId
-            ? BranchStock::query()->where('branch_id', $branchId)->pluck('stock', 'product_id')
+            ? BranchStock::query()->where('branch_id', $branchId)->get()->keyBy('product_id')
             : collect();
 
         $products = Product::query()
             ->where('is_active', true)
             ->orderBy('category')
             ->orderBy('name')
-            ->get(['id', 'code', 'name', 'category', 'unit', 'price', 'concentrated_price', 'is_refillable'])
+            ->get(['id', 'code', 'name', 'category', 'unit', 'price', 'is_refillable', 'track_stock'])
             ->map(fn (Product $p) => [
                 'id' => $p->id,
                 'code' => $p->code,
@@ -50,8 +50,10 @@ class PosController extends Controller
                 'unit' => $p->unit,
                 'is_refillable' => (bool) $p->is_refillable,
                 'price' => (float) $p->price,
-                'concentrated_price' => $p->is_refillable && (float) $p->concentrated_price > 0 ? (float) $p->concentrated_price : null,
-                'stock' => (int) ($stocks[$p->id] ?? 0),
+                'track_stock' => (bool) $p->track_stock,
+                // Rellenos y gramos no llevan inventario: null = sin límite.
+                'stock' => $p->track_stock ? (int) $stocks->get($p->id)?->stock : null,
+                'showcase' => $p->track_stock ? (int) $stocks->get($p->id)?->showcase : null,
             ]);
 
         $closedToday = $branchId && CashClosing::query()
@@ -87,7 +89,6 @@ class PosController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
             'items.*.aroma_id' => ['nullable', 'integer', 'exists:aromas,id'],
-            'items.*.concentrated' => ['nullable', 'boolean'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'payments' => ['required', 'array', 'min:1'],
             'payments.*.payment_method_id' => ['required', 'integer', 'distinct', 'exists:payment_methods,id'],
@@ -155,19 +156,12 @@ class PosController extends Controller
                         throw new RuntimeException("Selecciona la fragancia para \"{$product->name}\".");
                     }
 
-                    // Fragancia concentrada: otro precio, solo en envases rellenables que lo tengan.
-                    $concentrated = $product->is_refillable && ! empty($item['concentrated']);
-
-                    if ($concentrated && (float) $product->concentrated_price <= 0) {
-                        throw new RuntimeException("\"{$product->name}\" no tiene precio de fragancia concentrada.");
-                    }
-
-                    $price = $concentrated ? (float) $product->concentrated_price : (float) $product->price;
+                    $price = (float) $product->price;
                     $qty = (int) $item['quantity'];
                     $lineTotal = round($price * $qty, 2);
                     $subtotal += $lineTotal;
 
-                    $lines[] = [$product, $qty, $price, $lineTotal, $aromaId, $concentrated];
+                    $lines[] = [$product, $qty, $price, $lineTotal, $aromaId];
                 }
 
                 $discount = $user->can('sales.discount') ? min((float) ($validated['discount'] ?? 0), $subtotal) : 0.0;
@@ -241,11 +235,10 @@ class PosController extends Controller
                 $prefix = Branch::query()->whereKey($branchId)->value('code') ?: 'S'.$branchId;
                 $sale->update(['folio' => strtoupper($prefix).'-'.str_pad((string) $sale->id, 6, '0', STR_PAD_LEFT)]);
 
-                foreach ($lines as [$product, $qty, $price, $lineTotal, $aromaId, $concentrated]) {
+                foreach ($lines as [$product, $qty, $price, $lineTotal, $aromaId]) {
                     $sale->items()->create([
                         'product_id' => $product->id,
                         'aroma_id' => $aromaId,
-                        'is_concentrated' => $concentrated,
                         'quantity' => $qty,
                         'unit_price' => $price,
                         'subtotal' => $lineTotal,

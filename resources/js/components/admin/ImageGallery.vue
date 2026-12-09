@@ -1,5 +1,4 @@
 <script setup>
-import { computed, ref } from 'vue';
 import {
     FileVideo,
     GripVertical,
@@ -7,6 +6,7 @@ import {
     Trash2,
     Upload,
 } from 'lucide-vue-next';
+import { computed, ref } from 'vue';
 
 const props = defineProps({
     modelValue: {

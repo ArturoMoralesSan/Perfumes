@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { Plus } from 'lucide-vue-next';
+import { FileText, Plus } from 'lucide-vue-next';
 import { reactive } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
 import Pager from '@/components/pos/Pager.vue';
-import { applyFilters, dateTime, money, saleStatusBadge, type Paginated } from '@/lib/pos';
+import { applyFilters, dateTime, money, saleStatusBadge  } from '@/lib/pos';
+import type {Paginated} from '@/lib/pos';
 import admin from '@/routes/admin';
 
 interface Sale {
@@ -121,6 +122,7 @@ const search = () => applyFilters(admin.sales.index().url, f);
                             <th>Pago</th>
                             <th class="num">Total</th>
                             <th>Estado</th>
+                            <th></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -143,9 +145,12 @@ const search = () => applyFilters(admin.sales.index().url, f);
                                 <span class="badge" :class="saleStatusBadge(s.status)">{{ statuses[s.status] ?? s.status }}</span>
                                 <span v-if="s.has_pending_request" class="badge badge-amber" style="margin-left: 4px">Cancelación solicitada</span>
                             </td>
+                            <td>
+                                <a :href="admin.sales.pdf(s.id).url" target="_blank" class="admin-btn admin-btn-secondary btn-sm" title="PDF de la venta"><FileText :size="13" /> PDF</a>
+                            </td>
                         </tr>
                         <tr v-if="!sales.data.length">
-                            <td colspan="8" class="tbl-empty">No hay ventas con estos filtros.</td>
+                            <td colspan="9" class="tbl-empty">No hay ventas con estos filtros.</td>
                         </tr>
                     </tbody>
                 </table>

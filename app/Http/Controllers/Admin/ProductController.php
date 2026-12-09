@@ -131,9 +131,9 @@ class ProductController extends Controller
             'category' => ['nullable', 'string', 'max:100'],
             'unit' => ['required', Rule::in(array_keys(self::UNITS))],
             'price' => ['required', 'numeric', 'min:0'],
-            'concentrated_price' => ['nullable', 'numeric', 'min:0'],
             'min_stock' => ['required', 'integer', 'min:0'],
             'is_refillable' => ['boolean'],
+            'track_stock' => ['boolean'],
             'description' => ['nullable', 'string', 'max:2000'],
             'is_active' => ['boolean'],
         ]);

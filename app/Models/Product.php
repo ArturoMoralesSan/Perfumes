@@ -19,11 +19,11 @@ class Product extends Model
         'category',
         'unit',
         'is_refillable',
+        'track_stock',
         'image',
         'type',
         'year',
         'price',
-        'concentrated_price',
         'stock',
         'min_stock',
         'is_active',
@@ -32,11 +32,11 @@ class Product extends Model
     protected $casts = [
         'year' => 'integer',
         'price' => 'decimal:2',
-        'concentrated_price' => 'decimal:2',
         'stock' => 'integer',
         'min_stock' => 'integer',
         'is_active' => 'boolean',
         'is_refillable' => 'boolean',
+        'track_stock' => 'boolean',
     ];
 
     public function branchStocks(): HasMany

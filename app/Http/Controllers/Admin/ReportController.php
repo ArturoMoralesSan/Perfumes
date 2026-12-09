@@ -3,120 +3,21 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Sale;
+use App\Models\Branch;
+use App\Models\Product;
 use App\Models\SaleItem;
-use App\Models\SalePayment;
 use App\Models\User;
-use App\Support\BranchAccess;
-use Illuminate\Database\Eloquent\Builder;
+use App\Support\SalesFilters;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Inertia\Inertia;
-use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Reportes de ventas: por vendedor, producto, forma de pago, sucursal y día.
+ * Descargas de ventas (CSV y PDF) con los filtros del Panel.
  */
 class ReportController extends Controller
 {
-    public function index(Request $request): Response
-    {
-        $user = $request->user();
-        [$filters, $sales] = $this->base($request);
-
-        $saleIds = (clone $sales)->select('sales.id');
-
-        $bySeller = (clone $sales)
-            ->leftJoin('users', 'users.id', '=', 'sales.seller_id')
-            ->leftJoin(
-                DB::raw('(SELECT sale_id, SUM(quantity) AS units FROM sale_items GROUP BY sale_id) si'),
-                'si.sale_id', '=', 'sales.id'
-            )
-            ->select(
-                'sales.seller_id',
-                DB::raw("COALESCE(users.name, 'Sin vendedor') AS name"),
-                DB::raw('COUNT(sales.id) AS sales_count'),
-                DB::raw('COALESCE(SUM(si.units), 0) AS units'),
-                DB::raw('SUM(sales.total) AS total'),
-            )
-            ->groupBy('sales.seller_id', 'users.name')
-            ->orderByDesc('total')
-            ->get();
-
-        $byProduct = SaleItem::query()
-            ->whereIn('sale_id', $saleIds)
-            ->join('products', 'products.id', '=', 'sale_items.product_id')
-            ->select('products.id', 'products.code', 'products.name', 'products.category',
-                DB::raw('SUM(sale_items.quantity) AS units'), DB::raw('SUM(sale_items.subtotal) AS total'))
-            ->groupBy('products.id', 'products.code', 'products.name', 'products.category')
-            ->orderByDesc('units')
-            ->get();
-
-        // Fragancias: piezas por envase y gramos extras vendidos de cada fragancia.
-        $byAroma = SaleItem::query()
-            ->whereIn('sale_id', $saleIds)
-            ->whereNotNull('sale_items.aroma_id')
-            ->join('aromas', 'aromas.id', '=', 'sale_items.aroma_id')
-            ->join('products', 'products.id', '=', 'sale_items.product_id')
-            ->select(
-                'aromas.id', 'aromas.code', 'aromas.name', 'aromas.gender',
-                DB::raw("SUM(CASE WHEN products.unit = 'g' THEN 0 ELSE sale_items.quantity END) AS units"),
-                DB::raw("SUM(CASE WHEN products.unit = 'g' THEN sale_items.quantity ELSE 0 END) AS grams"),
-                DB::raw('SUM(CASE WHEN sale_items.is_concentrated THEN sale_items.quantity ELSE 0 END) AS concentrated'),
-                DB::raw('SUM(sale_items.subtotal) AS total'),
-            )
-            ->groupBy('aromas.id', 'aromas.code', 'aromas.name', 'aromas.gender')
-            ->orderByDesc('units')
-            ->orderByDesc('grams')
-            ->get()
-            ->map(fn ($r) => [...$r->toArray(), 'units' => (int) $r->units, 'grams' => (int) $r->grams, 'concentrated' => (int) $r->concentrated, 'total' => round((float) $r->total, 2)]);
-
-        $byPayment = SalePayment::query()
-            ->whereIn('sale_id', $saleIds)
-            ->join('payment_methods', 'payment_methods.id', '=', 'sale_payments.payment_method_id')
-            ->select('payment_methods.name', 'payment_methods.code', DB::raw('COUNT(*) AS count'), DB::raw('SUM(sale_payments.amount) AS total'))
-            ->groupBy('payment_methods.name', 'payment_methods.code')
-            ->orderByDesc('total')
-            ->get();
-
-        $byBranch = (clone $sales)
-            ->join('branches', 'branches.id', '=', 'sales.branch_id')
-            ->select('branches.name', DB::raw('COUNT(sales.id) AS sales_count'), DB::raw('SUM(sales.total) AS total'))
-            ->groupBy('branches.name')
-            ->orderByDesc('total')
-            ->get();
-
-        $byDay = (clone $sales)
-            ->select(DB::raw('DATE(sold_at) AS day'), DB::raw('COUNT(id) AS sales_count'), DB::raw('SUM(total) AS total'))
-            ->groupBy(DB::raw('DATE(sold_at)'))
-            ->orderBy('day')
-            ->get();
-
-        return Inertia::render('admin/pos/reports/Index', [
-            'filters' => $filters,
-            'totals' => [
-                'sales' => (clone $sales)->count(),
-                'total' => round((float) (clone $sales)->sum('total'), 2),
-                'discount' => round((float) (clone $sales)->sum('discount'), 2),
-                'units' => (int) SaleItem::query()->whereIn('sale_id', $saleIds)->sum('quantity'),
-                'cancelled' => $this->cancelledQuery($filters)->count(),
-            ],
-            'bySeller' => $bySeller,
-            'byProduct' => $byProduct,
-            'byPayment' => $byPayment,
-            'byAroma' => $byAroma,
-            'byBranch' => $byBranch,
-            'byDay' => $byDay,
-            'branches' => BranchAccess::branches($user),
-            'canAllBranches' => BranchAccess::all($user),
-            'sellers' => User::query()
-                ->whereIn('id', Sale::query()->whereNotNull('seller_id')->tap(fn ($q) => BranchAccess::scope($q, $filters['branch_id']))->select('seller_id'))
-                ->orderBy('name')
-                ->get(['id', 'name']),
-        ]);
-    }
-
     /**
      * Exporta el detalle de ventas (una fila por producto vendido) a CSV.
      */
@@ -135,7 +36,7 @@ class ReportController extends Controller
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // BOM para Excel
-            fputcsv($out, ['Folio', 'Fecha', 'Sucursal', 'Vendedor', 'Código', 'Producto', 'Clave fragancia', 'Fragancia', 'Concentrado', 'Cantidad', 'Precio', 'Importe', 'Total venta', 'Formas de pago']);
+            fputcsv($out, ['Folio', 'Fecha', 'Sucursal', 'Vendedor', 'Código', 'Producto', 'Clave fragancia', 'Fragancia', 'Cantidad', 'Precio', 'Importe', 'Total venta', 'Formas de pago']);
 
             foreach ($rows as $item) {
                 $sale = $item->sale;
@@ -148,7 +49,6 @@ class ReportController extends Controller
                     $item->product?->name,
                     $item->aroma?->code,
                     $item->aroma?->name,
-                    $item->is_concentrated ? 'Sí' : '',
                     $item->quantity,
                     $item->unit_price,
                     $item->subtotal,
@@ -161,36 +61,98 @@ class ReportController extends Controller
         }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
+    /**
+     * Reporte PDF de vendedores o de lo más vendido.
+     * Respeta los filtros del reporte; product_id limita el reporte a un producto.
+     */
+    public function pdf(Request $request): HttpResponse
+    {
+        $type = $request->input('type') === 'products' ? 'products' : 'sellers';
+        [$filters, $sales] = $this->base($request);
+        $productId = $request->integer('product_id') ?: null;
+
+        $items = SaleItem::query()
+            ->whereIn('sale_id', (clone $sales)->select('sales.id'))
+            ->when($productId, fn ($q, $id) => $q->where('product_id', $id))
+            ->with(['sale:id,folio,sold_at,seller_id,branch_id,total', 'sale.seller:id,name', 'sale.branch:id,name', 'product:id,code,name,category,unit', 'aroma:id,code,name'])
+            ->get()
+            ->sortBy(fn ($i) => $i->sale->sold_at)
+            ->values();
+
+        $label = fn ($i) => $i->product?->name.($i->aroma ? ' · '.$i->aroma->name : '');
+
+        // Por vendedor: resumen y lo que vendió cada uno (producto + fragancia).
+        $sellers = $items->groupBy(fn ($i) => $i->sale->seller?->name ?? 'Sin vendedor')
+            ->map(fn ($rows, $name) => [
+                'name' => $name,
+                'sales' => $rows->pluck('sale_id')->unique()->count(),
+                'units' => $rows->sum('quantity'),
+                'total' => $rows->sum('subtotal'),
+                'products' => $rows->groupBy($label)->map(fn ($r, $l) => [
+                    'label' => $l,
+                    'unit' => $r->first()->product?->unit,
+                    'units' => $r->sum('quantity'),
+                    'total' => $r->sum('subtotal'),
+                ])->sortByDesc('units')->values(),
+            ])
+            ->sortByDesc('total')
+            ->values();
+
+        // Lo más vendido: ranking por producto y cada venta con su fecha y hora.
+        $products = $items->groupBy('product_id')
+            ->map(fn ($rows) => [
+                'code' => $rows->first()->product?->code,
+                'name' => $rows->first()->product?->name,
+                'category' => $rows->first()->product?->category,
+                'unit' => $rows->first()->product?->unit,
+                'units' => $rows->sum('quantity'),
+                'total' => $rows->sum('subtotal'),
+                'first' => $rows->first()->sale->sold_at,
+                'last' => $rows->last()->sale->sold_at,
+                'days' => $rows->groupBy(fn ($i) => $i->sale->sold_at->toDateString())->map(fn ($r, $day) => [
+                    'day' => $day,
+                    'units' => $r->sum('quantity'),
+                    'total' => $r->sum('subtotal'),
+                ])->values(),
+                'lines' => $rows->map(fn ($i) => [
+                    'at' => $i->sale->sold_at,
+                    'folio' => $i->sale->folio,
+                    'seller' => $i->sale->seller?->name ?? 'Sin vendedor',
+                    'branch' => $i->sale->branch?->name,
+                    'aroma' => $i->aroma?->name,
+                    'units' => $i->quantity,
+                    'total' => $i->subtotal,
+                ]),
+            ])
+            ->sortByDesc('units')
+            ->values();
+
+        $pdf = Pdf::loadView('pos.report', [
+            'appName' => config('app.name'),
+            'type' => $type,
+            'filters' => $filters,
+            'branch' => $filters['branch_id'] ? Branch::find($filters['branch_id'])?->name : 'Todas las sucursales',
+            'seller' => $filters['seller_id'] ? User::find($filters['seller_id'])?->name : null,
+            'product' => $productId ? Product::find($productId)?->name : null,
+            'totals' => [
+                'sales' => $items->pluck('sale_id')->unique()->count(),
+                'units' => $items->sum('quantity'),
+                'total' => $items->sum('subtotal'),
+            ],
+            'sellers' => $sellers,
+            'products' => $products,
+            'showLines' => $type === 'products' && ($productId || $filters['from'] === $filters['to']),
+        ])->setPaper('letter');
+
+        $name = ($type === 'products' ? 'mas_vendido' : 'vendedores')."_{$filters['from']}_{$filters['to']}.pdf";
+
+        return $request->boolean('download') ? $pdf->download($name) : $pdf->stream($name);
+    }
+
     private function base(Request $request): array
     {
-        $filters = [
-            'branch_id' => BranchAccess::filterId($request),
-            'seller_id' => $request->integer('seller_id') ?: null,
-            'from' => $request->input('from', today()->startOfMonth()->toDateString()),
-            'to' => $request->input('to', today()->toDateString()),
-        ];
+        $filters = SalesFilters::fromRequest($request);
 
-        $sales = Sale::query()
-            ->whereNotNull('sales.branch_id')
-            ->where('sales.status', '!=', 'cancelled')
-            ->tap(fn ($q) => $this->apply($q, $filters));
-
-        return [$filters, $sales];
-    }
-
-    private function cancelledQuery(array $filters): Builder
-    {
-        return Sale::query()
-            ->whereNotNull('sales.branch_id')
-            ->where('sales.status', 'cancelled')
-            ->tap(fn ($q) => $this->apply($q, $filters));
-    }
-
-    private function apply(Builder $q, array $filters): void
-    {
-        $q->when($filters['branch_id'] !== null, fn ($q) => $q->where('sales.branch_id', $filters['branch_id']))
-            ->when($filters['seller_id'], fn ($q, $id) => $q->where('sales.seller_id', $id))
-            ->whereDate('sales.sold_at', '>=', $filters['from'])
-            ->whereDate('sales.sold_at', '<=', $filters['to']);
+        return [$filters, SalesFilters::sales($filters)];
     }
 }

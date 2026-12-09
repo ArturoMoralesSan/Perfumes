@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { Component } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import type { Component } from 'vue';
 
 interface HeaderAction {
     label: string;

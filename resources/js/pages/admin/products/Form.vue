@@ -28,11 +28,11 @@ const form = useForm({
     category: props.product?.category ?? '',
     unit: props.product?.unit ?? 'pza',
     price: props.product ? Number(props.product.price) : 0,
-    concentrated_price: props.product?.concentrated_price != null ? Number(props.product.concentrated_price) : (null as number | null),
     min_stock: props.product?.min_stock ?? 0,
     description: props.product?.description ?? '',
     is_active: props.product?.is_active ?? true,
     is_refillable: props.product?.is_refillable ?? false,
+    track_stock: props.product?.track_stock ?? true,
 });
 
 const submit = () => {
@@ -88,13 +88,7 @@ const submit = () => {
                         <input id="price" v-model.number="form.price" type="number" min="0" step="0.01" class="admin-form-input" :class="{ 'has-error': form.errors.price }" />
                         <p v-if="form.errors.price" class="admin-form-error">{{ form.errors.price }}</p>
                     </div>
-                    <div v-if="form.is_refillable" class="admin-form-group">
-                        <label class="admin-form-label" for="concentrated_price">Precio con fragancia concentrada</label>
-                        <input id="concentrated_price" v-model.number="form.concentrated_price" type="number" min="0" step="0.01" class="admin-form-input" placeholder="Opcional" :class="{ 'has-error': (form.errors as Record<string, string>).concentrated_price }" />
-                        <p class="admin-form-help">Si el cliente lo desea concentrado se cobra este precio. Déjalo vacío si este envase no se ofrece concentrado.</p>
-                        <p v-if="(form.errors as Record<string, string>).concentrated_price" class="admin-form-error">{{ (form.errors as Record<string, string>).concentrated_price }}</p>
-                    </div>
-                    <div class="admin-form-group">
+                    <div v-if="form.track_stock" class="admin-form-group">
                         <label class="admin-form-label" for="min_stock">Stock mínimo (alerta)</label>
                         <input id="min_stock" v-model.number="form.min_stock" type="number" min="0" class="admin-form-input" />
                         <p class="admin-form-help">Se marcará en rojo cuando la existencia de una sucursal llegue a este número.</p>
@@ -111,11 +105,25 @@ const submit = () => {
                         <div class="admin-form-status-icon"><span></span></div>
                         <div>
                             <p class="admin-form-status-title">Rellenable</p>
-                            <p class="admin-form-status-description">Se llena con la fragancia que elija el cliente (envases, rellenos, esencieros, gramos extras); el punto de venta pedirá la fragancia. Desactívalo para productos cerrados como cremas o atomizadores.</p>
+                            <p class="admin-form-status-description">Se llena con la fragancia que elija el cliente (envases, rellenos, esencieros, gramos); el punto de venta pedirá la fragancia. Desactívalo para productos cerrados como cremas o atomizadores.</p>
                         </div>
                     </div>
                     <label class="admin-switch">
                         <input v-model="form.is_refillable" type="checkbox" />
+                        <span class="admin-switch-slider"></span>
+                    </label>
+                </div>
+
+                <div class="admin-form-status">
+                    <div class="admin-form-status-content">
+                        <div class="admin-form-status-icon"><span></span></div>
+                        <div>
+                            <p class="admin-form-status-title">Lleva inventario</p>
+                            <p class="admin-form-status-description">Envases y productos físicos que se cuentan en vitrina y cajón. Desactívalo para lo que no se almacena por pieza, como los rellenos (líquido en la botella del cliente) y los gramos.</p>
+                        </div>
+                    </div>
+                    <label class="admin-switch">
+                        <input v-model="form.track_stock" type="checkbox" />
                         <span class="admin-switch-slider"></span>
                     </label>
                 </div>

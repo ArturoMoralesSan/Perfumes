@@ -156,6 +156,64 @@ class PosWorkflowTest extends TestCase
         $this->assertSame(0, Sale::count());
     }
 
+    public function test_relleno_se_vende_sin_inventario(): void
+    {
+        $relleno = Product::where('name', 'RELLENO 60ML')->first();
+        $relleno->update(['price' => 188]);
+        $this->assertFalse($relleno->track_stock);
+
+        $this->actingAs($this->vendedor)->post('/admin/pos', [
+            'items' => [['product_id' => $relleno->id, 'aroma_id' => Aroma::where('code', 'M1092')->value('id'), 'quantity' => 3]],
+            'payments' => [['payment_method_id' => $this->method('cash'), 'amount' => 564]],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertEquals(564, Sale::first()->total);
+        $this->assertFalse(BranchStock::where('product_id', $relleno->id)->exists());
+        $this->assertFalse(InventoryMovement::where('product_id', $relleno->id)->exists());
+    }
+
+    public function test_vitrina_y_cajon(): void
+    {
+        // Entrada al cajón, surtir vitrina, vender (sale de vitrina) y conteo físico.
+        $this->entry($this->matriz, 10);
+        $row = fn () => BranchStock::where('branch_id', $this->matriz->id)->where('product_id', $this->carlos->id)->first();
+        $this->assertSame([10, 0], [$row()->stock, $row()->showcase]);
+
+        $this->actingAs($this->super)->post('/admin/inventory/entry', [
+            'branch_id' => $this->matriz->id, 'type' => 'a_vitrina',
+            'items' => [['product_id' => $this->carlos->id, 'quantity' => 4]],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame([10, 4], [$row()->stock, $row()->showcase]);
+
+        // No se pueden pasar más de las que hay en el cajón
+        $this->actingAs($this->super)->post('/admin/inventory/entry', [
+            'branch_id' => $this->matriz->id, 'type' => 'a_vitrina',
+            'items' => [['product_id' => $this->carlos->id, 'quantity' => 7]],
+        ])->assertSessionHasErrors('items');
+
+        // La venta toma de la vitrina primero
+        $this->sell($this->vendedor, 5, [['payment_method_id' => $this->method('cash'), 'amount' => 1750]])->assertSessionHasNoErrors();
+        $this->assertSame([5, 0], [$row()->stock, $row()->showcase]);
+
+        // Entrada directa a vitrina
+        $this->actingAs($this->super)->post('/admin/inventory/entry', [
+            'branch_id' => $this->matriz->id, 'type' => 'entrada', 'location' => 'vitrina',
+            'items' => [['product_id' => $this->carlos->id, 'quantity' => 2]],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame([7, 2], [$row()->stock, $row()->showcase]);
+
+        // Conteo físico: vitrina 3, cajón 6 → total 9
+        $this->actingAs($this->super)->post('/admin/inventory/entry', [
+            'branch_id' => $this->matriz->id, 'type' => 'ajuste', 'notes' => 'Conteo semanal',
+            'items' => [['product_id' => $this->carlos->id, 'showcase' => 3, 'drawer' => 6]],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame([9, 3], [$row()->stock, $row()->showcase]);
+
+        $ajuste = InventoryMovement::where('type', 'ajuste')->latest('id')->first();
+        $this->assertSame(2, $ajuste->quantity);
+        $this->assertSame(1, $ajuste->showcase_change);
+    }
+
     public function test_venta_con_aroma_y_gramos_extras(): void
     {
         $grams = Product::where('name', 'GRAMOS EXTRAS')->first();
@@ -163,10 +221,12 @@ class PosWorkflowTest extends TestCase
         $eros = Aroma::where('code', 'M1092')->first();
 
         $this->entry($this->matriz, 5);
+
+        // Los gramos no llevan inventario: no admiten entradas
         $this->actingAs($this->super)->post('/admin/inventory/entry', [
             'branch_id' => $this->matriz->id, 'type' => 'entrada',
             'items' => [['product_id' => $grams->id, 'quantity' => 500]],
-        ]);
+        ])->assertSessionHasErrors('items.0.product_id');
 
         // Sin aroma no se puede vender un envase
         $this->actingAs($this->vendedor)->post('/admin/pos', [
@@ -187,21 +247,6 @@ class PosWorkflowTest extends TestCase
         $sale = Sale::with('items')->first();
         $this->assertEquals(750, $sale->total);
 
-        // Aroma concentrado: otro precio; sin precio concentrado se rechaza
-        $this->actingAs($this->vendedor)->post('/admin/pos', [
-            'items' => [['product_id' => $this->carlos->id, 'aroma_id' => $eros->id, 'concentrated' => true, 'quantity' => 1]],
-            'payments' => [['payment_method_id' => $this->method('cash'), 'amount' => 350]],
-        ])->assertSessionHasErrors('sale');
-
-        $this->carlos->update(['concentrated_price' => 450]);
-        $this->actingAs($this->vendedor)->post('/admin/pos', [
-            'items' => [['product_id' => $this->carlos->id, 'aroma_id' => $eros->id, 'concentrated' => true, 'quantity' => 1]],
-            'payments' => [['payment_method_id' => $this->method('cash'), 'amount' => 450]],
-        ])->assertSessionHasNoErrors();
-        $conc = Sale::latest('id')->first()->items()->first();
-        $this->assertTrue($conc->is_concentrated);
-        $this->assertEquals(450, $conc->unit_price);
-
         // El campo "Rellenable" se puede cambiar desde la lista
         $this->actingAs($this->vendedor)->patch("/admin/products/{$this->carlos->id}/refillable", ['is_refillable' => false])->assertForbidden();
         $this->actingAs($this->super)->patch('/admin/products/'.Product::where('name', 'BALON 100ML')->value('id').'/refillable', ['is_refillable' => true])->assertRedirect();
@@ -220,10 +265,11 @@ class PosWorkflowTest extends TestCase
         ])->assertSessionHasNoErrors();
         $this->assertNull(Sale::latest('id')->first()->items()->first()->aroma_id);
         $this->assertSame(2, $sale->items->where('aroma_id', $eros->id)->count());
-        $this->assertSame(2, $this->stock($this->matriz, $this->carlos)); // entrada 5 − 2 normales − 1 concentrado
-        $this->assertSame(495, $this->stock($this->matriz, $grams));
+        $this->assertSame(3, $this->stock($this->matriz, $this->carlos)); // entrada 5 − 2 vendidos
+        $this->assertFalse(BranchStock::where('product_id', $grams->id)->exists()); // gramos: sin inventario
+        $this->assertFalse(InventoryMovement::where('product_id', $grams->id)->exists());
 
-        $this->actingAs($this->super)->get('/admin/reports')
+        $this->actingAs($this->super)->get('/admin/dashboard')
             ->assertInertia(fn ($page) => $page->where('byAroma.0.code', 'M1092')->where('byAroma.0.grams', 5));
     }
 
@@ -389,7 +435,7 @@ class PosWorkflowTest extends TestCase
 
         foreach (['/admin/dashboard', '/admin/pos', '/admin/sales', "/admin/sales/{$sale->id}", "/admin/sales/{$sale->id}/ticket",
             '/admin/cancellations', '/admin/closings', '/admin/closings/create', '/admin/inventory', '/admin/inventory/movements',
-            '/admin/inventory/entry', '/admin/transfers', '/admin/transfers/create', '/admin/reports', '/admin/reports/export',
+            '/admin/inventory/entry', '/admin/transfers', '/admin/transfers/create', '/admin/reports/export', '/admin/dashboard?from=2026-12-01&to=2026-12-31',
             '/admin/products', '/admin/products/create', '/admin/fragancias', '/admin/fragancias/create', "/admin/products/{$this->carlos->id}/edit", '/admin/users', '/admin/users/create', '/admin/branches'] as $url) {
             $this->actingAs($this->super)->get($url)->assertOk();
         }
@@ -398,8 +444,40 @@ class PosWorkflowTest extends TestCase
             $this->actingAs($this->vendedor)->get($url)->assertOk();
         }
 
-        $this->actingAs($this->vendedor)->get('/admin/reports')->assertForbidden();
+        $this->actingAs($this->vendedor)->get('/admin/reports/export')->assertForbidden();
+        $this->actingAs($this->vendedor)->get('/admin/reports/pdf')->assertForbidden();
         $this->actingAs($this->vendedor)->get('/admin/users')->assertForbidden();
+    }
+
+    public function test_pdfs_de_reportes_y_de_venta(): void
+    {
+        $this->entry($this->matriz, 3);
+        $this->sell($this->vendedor, 2, [['payment_method_id' => $this->method('cash'), 'amount' => 700]]);
+        $sale = Sale::first();
+        $today = today()->toDateString();
+
+        foreach ([
+            "/admin/reports/pdf?type=sellers&from={$today}&to={$today}",
+            "/admin/reports/pdf?type=sellers&from={$today}&to={$today}&seller_id={$this->vendedor->id}",
+            "/admin/reports/pdf?type=products&from={$today}&to={$today}",
+            "/admin/reports/pdf?type=products&product_id={$this->carlos->id}",
+            "/admin/sales/{$sale->id}/pdf",
+        ] as $url) {
+            $response = $this->actingAs($this->super)->get($url)->assertOk();
+            $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+            $this->assertStringStartsWith('%PDF', $response->getContent());
+        }
+
+        $this->actingAs($this->vendedor)->get("/admin/sales/{$sale->id}/pdf")->assertOk();
+
+        // El Panel concentra los reportes: rango de fechas con gráfica por día.
+        $this->actingAs($this->super)->get("/admin/dashboard?from={$today}&to=".today()->addDays(2)->toDateString())
+            ->assertInertia(fn ($page) => $page->where('chart.by', 'day')->count('chart.points', 3)
+                ->where('totals.sales', 1)->where('bySeller.0.name', $this->vendedor->name)->where('byProduct.0.units', '2'));
+        // El vendedor solo ve el día de hoy aunque pida otro rango.
+        $this->actingAs($this->vendedor)->get('/admin/dashboard?from=2020-01-01&to=2020-01-31')
+            ->assertInertia(fn ($page) => $page->where('filters.from', $today)->where('chart.by', 'hour')->where('totals.sales', 1)->where('canReports', false));
+        $this->actingAs($this->vendedorCentro)->get("/admin/sales/{$sale->id}/pdf")->assertForbidden();
     }
 
     public function test_usuario_inactivo_no_inicia_sesion(): void

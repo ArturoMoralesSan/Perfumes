@@ -12,6 +12,8 @@ interface Product {
     category: string | null;
     unit: string;
     stock: number;
+    showcase: number;
+    drawer: number;
 }
 
 const props = defineProps<{
@@ -33,16 +35,29 @@ defineOptions({
 });
 
 const types = {
-    entrada: { label: 'Entrada de mercancía', help: 'Captura las piezas que llegaron; se suman a la existencia actual.', col: 'Piezas que entran' },
-    ajuste: { label: 'Ajuste por conteo físico', help: 'Captura lo que contaste físicamente; el sistema calcula la diferencia. Deja vacío lo que no contaste.', col: 'Conteo físico' },
-    merma: { label: 'Merma / salida', help: 'Producto dañado, roto, muestra regalada, etc. Se resta de la existencia.', col: 'Piezas que salen' },
+    entrada: { label: 'Entrada de mercancía', help: 'Captura las piezas que llegaron y elige dónde se guardan. Se suman a la existencia.', col: 'Piezas que entran' },
+    ajuste: {
+        label: 'Conteo físico (vitrina y cajón)',
+        help: 'Captura lo que contaste en vitrina y en cajón; el sistema calcula la diferencia. Deja vacíos los productos que no contaste.',
+        col: '',
+    },
+    a_vitrina: { label: 'Pasar del cajón a la vitrina', help: 'Surtir la vitrina con piezas del cajón. El total de la sucursal no cambia.', col: 'Piezas a vitrina' },
+    a_cajon: { label: 'Regresar de la vitrina al cajón', help: 'Guardar piezas de la vitrina en el cajón. El total de la sucursal no cambia.', col: 'Piezas a cajón' },
+    merma: { label: 'Merma / salida', help: 'Producto dañado, roto, muestra regalada, etc. Se resta primero de la vitrina y luego del cajón.', col: 'Piezas que salen' },
 } as const;
 
-const type = ref<keyof typeof types>((props.type in types ? props.type : 'entrada') as keyof typeof types);
+type TypeKey = keyof typeof types;
+
+const type = ref<TypeKey>((props.type in types ? props.type : 'entrada') as TypeKey);
+const location = ref<'cajon' | 'vitrina'>('cajon');
 const qty = reactive<Record<number, number | null>>({});
+const countShowcase = reactive<Record<number, number | null>>({});
+const countDrawer = reactive<Record<number, number | null>>({});
 const filter = ref('');
 
 const form = useForm({ notes: '' });
+
+const filled = (v: number | null | undefined): boolean => v !== null && v !== undefined && String(v) !== '';
 
 const visible = computed(() => {
     const t = filter.value.trim().toLowerCase();
@@ -50,29 +65,51 @@ const visible = computed(() => {
     return t ? props.products.filter((p) => p.name.toLowerCase().includes(t) || (p.code ?? '').toLowerCase().includes(t)) : props.products;
 });
 
-const captured = computed(() =>
-    props.products
-        .filter((p) => qty[p.id] !== null && qty[p.id] !== undefined && String(qty[p.id]) !== '')
-        .map((p) => ({ product_id: p.id, quantity: Number(qty[p.id]) }))
-        .filter((i) => type.value === 'ajuste' || i.quantity > 0),
-);
+const captured = computed(() => {
+    if (type.value === 'ajuste') {
+        return props.products
+            .filter((p) => filled(countShowcase[p.id]) || filled(countDrawer[p.id]))
+            .map((p) => ({
+                product_id: p.id,
+                showcase: filled(countShowcase[p.id]) ? Number(countShowcase[p.id]) : p.showcase,
+                drawer: filled(countDrawer[p.id]) ? Number(countDrawer[p.id]) : p.drawer,
+            }));
+    }
 
-const after = (p: Product): number | null => {
-    const v = qty[p.id];
+    return props.products
+        .filter((p) => filled(qty[p.id]) && Number(qty[p.id]) > 0)
+        .map((p) => ({ product_id: p.id, quantity: Number(qty[p.id]) }));
+});
 
-    if (v === null || v === undefined || String(v) === '') {
+/** Cómo quedará: [vitrina, cajón]. */
+const after = (p: Product): [number, number] | null => {
+    if (type.value === 'ajuste') {
+        if (!filled(countShowcase[p.id]) && !filled(countDrawer[p.id])) {
+            return null;
+        }
+
+        return [filled(countShowcase[p.id]) ? Number(countShowcase[p.id]) : p.showcase, filled(countDrawer[p.id]) ? Number(countDrawer[p.id]) : p.drawer];
+    }
+
+    if (!filled(qty[p.id])) {
         return null;
     }
 
-    if (type.value === 'entrada') {
-        return p.stock + Number(v);
-    }
+    const n = Number(qty[p.id]);
 
-    if (type.value === 'merma') {
-        return p.stock - Number(v);
-    }
+    switch (type.value) {
+        case 'entrada':
+            return location.value === 'vitrina' ? [p.showcase + n, p.drawer] : [p.showcase, p.drawer + n];
+        case 'a_vitrina':
+            return [p.showcase + n, p.drawer - n];
+        case 'a_cajon':
+            return [p.showcase - n, p.drawer + n];
+        default: {
+            const fromShowcase = Math.min(p.showcase, n);
 
-    return Number(v);
+            return [p.showcase - fromShowcase, p.drawer - (n - fromShowcase)];
+        }
+    }
 };
 
 const submit = () => {
@@ -80,12 +117,15 @@ const submit = () => {
         ...data,
         branch_id: props.branch?.id,
         type: type.value,
+        location: location.value,
         items: captured.value,
     })).post(admin.inventory.store().url);
 };
 
 const changeBranch = (e: Event) =>
     router.get(admin.inventory.entry().url, { branch_id: (e.target as HTMLSelectElement).value, type: type.value });
+
+const notesRequired = computed(() => type.value === 'ajuste' || type.value === 'merma');
 </script>
 
 <template>
@@ -110,14 +150,23 @@ const changeBranch = (e: Event) =>
                         <option v-for="(t, key) in types" :key="key" :value="key">{{ t.label }}</option>
                     </select>
                 </label>
+                <label v-if="type === 'entrada'">
+                    Se guarda en
+                    <select v-model="location" class="admin-form-input">
+                        <option value="cajon">Cajón</option>
+                        <option value="vitrina">Vitrina</option>
+                    </select>
+                </label>
                 <label style="flex: 1">
-                    Notas / motivo {{ type === 'entrada' ? '(opcional: proveedor, factura…)' : '(obligatorio)' }}
+                    Notas / motivo {{ notesRequired ? '(obligatorio)' : '(opcional: proveedor, factura…)' }}
                     <input v-model="form.notes" type="text" class="admin-form-input" style="width: 100%" />
                 </label>
             </div>
 
-            <div class="alert alert-info">{{ types[type].help }}</div>
-            <div v-if="(form.errors as Record<string, string>).items || form.errors.notes" class="alert alert-error">{{ (form.errors as Record<string, string>).items || form.errors.notes }}</div>
+            <div class="alert alert-info">{{ types[type].help }} Los rellenos y los gramos no llevan inventario, por eso no aparecen aquí.</div>
+            <div v-if="(form.errors as Record<string, string>).items || form.errors.notes" class="alert alert-error">
+                {{ (form.errors as Record<string, string>).items || form.errors.notes }}
+            </div>
 
             <div class="panel">
                 <div class="panel-header">
@@ -130,21 +179,39 @@ const changeBranch = (e: Event) =>
                             <tr>
                                 <th>Código</th>
                                 <th>Producto</th>
-                                <th>Categoría</th>
-                                <th class="num">Existencia actual</th>
-                                <th class="num">{{ types[type].col }}</th>
-                                <th class="num">Quedará</th>
+                                <th class="num">Vitrina</th>
+                                <th class="num">Cajón</th>
+                                <th class="num">Total</th>
+                                <template v-if="type === 'ajuste'">
+                                    <th class="num">Conteo vitrina</th>
+                                    <th class="num">Conteo cajón</th>
+                                </template>
+                                <th v-else class="num">{{ types[type].col }}</th>
+                                <th class="num">Quedará (vitrina / cajón)</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-for="p in visible" :key="p.id">
                                 <td class="muted">{{ p.code }}</td>
-                                <td><strong>{{ p.name }}</strong></td>
-                                <td>{{ p.category }}</td>
-                                <td class="num">{{ p.stock }} <span class="muted">{{ p.unit }}</span></td>
-                                <td class="num"><input v-model.number="qty[p.id]" type="number" min="0" class="qty-input" /></td>
+                                <td>
+                                    <strong>{{ p.name }}</strong>
+                                    <div class="muted">{{ p.category }}</div>
+                                </td>
+                                <td class="num">{{ p.showcase }}</td>
+                                <td class="num">{{ p.drawer }}</td>
+                                <td class="num"><strong>{{ p.stock }}</strong></td>
+                                <template v-if="type === 'ajuste'">
+                                    <td class="num"><input v-model.number="countShowcase[p.id]" type="number" min="0" class="qty-input" :placeholder="String(p.showcase)" /></td>
+                                    <td class="num"><input v-model.number="countDrawer[p.id]" type="number" min="0" class="qty-input" :placeholder="String(p.drawer)" /></td>
+                                </template>
+                                <td v-else class="num"><input v-model.number="qty[p.id]" type="number" min="0" class="qty-input" /></td>
                                 <td class="num">
-                                    <strong v-if="after(p) !== null" :style="after(p)! < 0 ? 'color: var(--sc-page-red)' : ''">{{ after(p) }}</strong>
+                                    <template v-if="after(p)">
+                                        <strong :style="after(p)![0] < 0 || after(p)![1] < 0 ? 'color: var(--sc-page-red)' : ''">
+                                            {{ after(p)![0] }} / {{ after(p)![1] }}
+                                        </strong>
+                                        <div class="muted">total {{ after(p)![0] + after(p)![1] }}</div>
+                                    </template>
                                 </td>
                             </tr>
                         </tbody>

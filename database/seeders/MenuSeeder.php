@@ -28,7 +28,6 @@ class MenuSeeder extends Seeder
             ['Ventas realizadas', 'Receipt', 'admin.sales.index', 'sales.view'],
             ['Cierres del día', 'Calculator', 'admin.closings.index', 'closings.view'],
             ['Cancelaciones', 'Ban', 'admin.cancellations.index', 'cancellations.view'],
-            ['Reportes', 'ChartColumn', 'admin.reports.index', 'reports.view'],
         ]);
 
         $this->menu('Inventario', 'Boxes', 3, [

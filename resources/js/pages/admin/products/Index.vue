@@ -6,7 +6,8 @@ import { ref } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
 import Pager from '@/components/pos/Pager.vue';
-import { applyFilters, money, num, type Paginated } from '@/lib/pos';
+import { applyFilters, money, num  } from '@/lib/pos';
+import type {Paginated} from '@/lib/pos';
 import admin from '@/routes/admin';
 
 const props = defineProps<{
@@ -98,10 +99,12 @@ const destroy = async (p: any) => {
                             <td class="num">
                                 <span v-if="Number(p.price) > 0">{{ money(p.price) }}</span>
                                 <span v-else class="badge badge-red">Sin precio</span>
-                                <div v-if="p.is_refillable && Number(p.concentrated_price) > 0" class="muted">Concentrado {{ money(p.concentrated_price) }}</div>
                             </td>
-                            <td class="num">{{ p.min_stock }}</td>
-                            <td class="num">{{ num(p.total_stock ?? 0) }}</td>
+                            <td class="num">{{ p.track_stock ? p.min_stock : '—' }}</td>
+                            <td class="num">
+                                <template v-if="p.track_stock">{{ num(p.total_stock ?? 0) }}</template>
+                                <span v-else class="badge">Sin inventario</span>
+                            </td>
                             <td>
                                 <span class="badge" :class="p.is_active ? 'badge-green' : 'badge-red'">{{ p.is_active ? 'Activo' : 'Inactivo' }}</span>
                             </td>

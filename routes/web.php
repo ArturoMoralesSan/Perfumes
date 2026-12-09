@@ -64,6 +64,10 @@ Route::middleware(['auth', 'verified'])
             ->name('sales.ticket')
             ->middleware('permission:sales.view');
 
+        Route::get('sales/{sale}/pdf', [SaleController::class, 'pdf'])
+            ->name('sales.pdf')
+            ->middleware('permission:sales.view');
+
         Route::post('sales/{sale}/cancellation', [SaleController::class, 'requestCancellation'])
             ->name('sales.cancellation')
             ->middleware('permission:sales.cancel-request');
@@ -170,12 +174,12 @@ Route::middleware(['auth', 'verified'])
         /*
         | Reportes
         */
-        Route::get('reports', [ReportController::class, 'index'])
-            ->name('reports.index')
-            ->middleware('permission:reports.view');
-
         Route::get('reports/export', [ReportController::class, 'export'])
             ->name('reports.export')
+            ->middleware('permission:reports.view');
+
+        Route::get('reports/pdf', [ReportController::class, 'pdf'])
+            ->name('reports.pdf')
             ->middleware('permission:reports.view');
 
         /*

@@ -16,14 +16,12 @@ class SaleItem extends Model
         'aroma_id',
         'quantity',
         'unit_price',
-        'is_concentrated',
         'subtotal',
     ];
 
     protected $casts = [
         'quantity' => 'integer',
         'unit_price' => 'decimal:2',
-        'is_concentrated' => 'boolean',
         'subtotal' => 'decimal:2',
     ];
 

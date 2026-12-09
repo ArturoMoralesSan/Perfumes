@@ -4,7 +4,8 @@ import { reactive } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
 import Pager from '@/components/pos/Pager.vue';
-import { applyFilters, dateTime, type Paginated } from '@/lib/pos';
+import { applyFilters, dateTime  } from '@/lib/pos';
+import type {Paginated} from '@/lib/pos';
 import admin from '@/routes/admin';
 
 const props = defineProps<{
@@ -39,7 +40,13 @@ const typeBadge = (type: string): string =>
         traspaso_salida: 'badge-amber',
         merma: 'badge-red',
         ajuste: 'badge-amber',
+        a_vitrina: 'badge-blue',
+        a_cajon: 'badge-blue',
     })[type] ?? '';
+
+/** Cambio en vitrina: "+3 vitrina" / "−2 vitrina". */
+const showcaseLabel = (m: any): string | null =>
+    m.showcase_change ? `${m.showcase_change > 0 ? '+' : '−'}${Math.abs(m.showcase_change)} vitrina` : null;
 
 const refUrl = (m: any): string | null => {
     if (m.reference_kind === 'Sale') {
@@ -118,7 +125,9 @@ const refUrl = (m: any): string | null => {
                             <td>{{ m.product?.name }} <span class="muted">{{ m.product?.code }}</span></td>
                             <td><span class="badge" :class="typeBadge(m.type)">{{ m.type_label }}</span></td>
                             <td class="num">
-                                <strong :style="m.quantity < 0 ? 'color: var(--sc-page-red)' : 'color: #0f8a72'">{{ m.quantity > 0 ? '+' : '' }}{{ m.quantity }}</strong>
+                                <strong v-if="m.quantity" :style="m.quantity < 0 ? 'color: var(--sc-page-red)' : 'color: #0f8a72'">{{ m.quantity > 0 ? '+' : '' }}{{ m.quantity }}</strong>
+                                <span v-else class="muted">0</span>
+                                <div v-if="showcaseLabel(m)" class="muted">{{ showcaseLabel(m) }}</div>
                             </td>
                             <td class="num">{{ m.stock_before }}</td>
                             <td class="num"><strong>{{ m.stock_after }}</strong></td>

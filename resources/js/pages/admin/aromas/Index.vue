@@ -6,7 +6,8 @@ import { reactive } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
 import Pager from '@/components/pos/Pager.vue';
-import { applyFilters, num, type Paginated } from '@/lib/pos';
+import { applyFilters, num  } from '@/lib/pos';
+import type {Paginated} from '@/lib/pos';
 import admin from '@/routes/admin';
 
 const props = defineProps<{
