@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ArrowLeft, Ban, Plus, Printer } from 'lucide-vue-next';
-import { ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 
 import { dateTime, money, requestStatus, saleStatusBadge } from '@/lib/pos';
 import admin from '@/routes/admin';
@@ -24,8 +24,33 @@ defineOptions({
     },
 });
 
+/*
+ * Ticket en impresora térmica (80 mm). Se carga en un iframe oculto que se imprime solo;
+ * con Chrome abierto con --kiosk-printing sale directo a la impresora predeterminada, sin cuadro de diálogo.
+ */
 const ticketUrl = admin.sales.ticket(props.sale.id).url;
-const printTicket = () => window.open(ticketUrl, 'ticket', 'width=420,height=700');
+const AUTO_PRINT_KEY = 'pos.autoPrintTicket';
+const autoPrint = ref(localStorage.getItem(AUTO_PRINT_KEY) !== '0');
+
+watch(autoPrint, (value) => localStorage.setItem(AUTO_PRINT_KEY, value ? '1' : '0'));
+
+const printTicket = (): void => {
+    document.getElementById('ticket-frame')?.remove();
+
+    const frame = document.createElement('iframe');
+    frame.id = 'ticket-frame';
+    frame.src = `${ticketUrl}?t=${Date.now()}`;
+    frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    document.body.appendChild(frame);
+};
+
+// Al registrar la venta se imprime el ticket automáticamente (si esta computadora lo tiene activado).
+onMounted(() => {
+    if (props.justCreated && autoPrint.value && props.sale.status !== 'cancelled') {
+        printTicket();
+    }
+});
 
 const showCancel = ref(false);
 const form = useForm({ reason: '' });
@@ -70,6 +95,11 @@ const reject = () => reviewForm.post(admin.cancellations.reject(props.pendingReq
             Total {{ money(sale.total) }}
             <template v-if="Number(sale.change_given) > 0"> · <strong>Cambio a entregar: {{ money(sale.change_given) }}</strong></template>
         </div>
+
+        <label class="auto-print">
+            <input v-model="autoPrint" type="checkbox" />
+            Imprimir el ticket automáticamente al cobrar en esta computadora
+        </label>
 
         <div class="panel-grid">
             <div class="panel">
@@ -187,3 +217,15 @@ const reject = () => reviewForm.post(admin.cancellations.reject(props.pendingReq
         </div>
     </div>
 </template>
+
+<style scoped>
+.auto-print {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: var(--card-gap);
+    color: var(--sc-page-text-secondary);
+    font-size: 12px;
+    cursor: pointer;
+}
+</style>

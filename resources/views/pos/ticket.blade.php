@@ -4,9 +4,11 @@
     <meta charset="utf-8">
     <title>Ticket {{ $sale->folio }}</title>
     <style>
+        /* Impresora térmica de 80 mm: el área imprimible real es de ~72 mm */
         @page { size: 80mm auto; margin: 0; }
         * { box-sizing: border-box; }
-        body { width: 80mm; margin: 0 auto; padding: 6mm 5mm; font: 12px/1.35 'Courier New', monospace; color: #000; }
+        html, body { background: #fff; }
+        body { width: 72mm; margin: 0 auto; padding: 3mm 0 10mm; font: 12px/1.35 'Courier New', monospace; font-weight: 600; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         h1 { margin: 0; font-size: 15px; text-align: center; }
         .c { text-align: center; }
         .r { text-align: right; }
@@ -58,6 +60,9 @@
     <table>
         @foreach ($sale->payments as $payment)
             <tr><td>{{ $payment->paymentMethod?->name }}</td><td class="r">${{ number_format($payment->amount, 2) }}</td></tr>
+            @if ($payment->reference)
+                <tr><td colspan="2" style="font-size: 10px">&nbsp;&nbsp;Ref. {{ $payment->reference }}</td></tr>
+            @endif
         @endforeach
         @if ($sale->cash_received !== null)
             <tr><td>Efectivo recibido</td><td class="r">${{ number_format($sale->cash_received, 2) }}</td></tr>
