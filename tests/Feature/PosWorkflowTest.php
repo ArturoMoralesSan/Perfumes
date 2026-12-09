@@ -1,0 +1,386 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Aroma;
+use App\Models\Branch;
+use App\Models\BranchStock;
+use App\Models\CashClosing;
+use App\Models\InventoryMovement;
+use App\Models\PaymentMethod;
+use App\Models\Product;
+use App\Models\Sale;
+use App\Models\SaleCancellationRequest;
+use App\Models\StockTransfer;
+use App\Models\User;
+use Database\Seeders\AromaSeeder;
+use Database\Seeders\PaymentMethodSeeder;
+use Database\Seeders\PerfumeCatalogSeeder;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
+use Tests\TestCase;
+
+class PosWorkflowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Branch $matriz;
+
+    private Branch $centro;
+
+    private User $super;
+
+    private User $vendedor;
+
+    private User $vendedorCentro;
+
+    private Product $carlos;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed([RolesAndPermissionsSeeder::class, PaymentMethodSeeder::class, PerfumeCatalogSeeder::class, AromaSeeder::class]);
+
+        $this->matriz = Branch::where('slug', 'matriz')->first();
+        $this->centro = Branch::create([
+            'name' => 'Centro', 'slug' => 'centro', 'code' => 'CEN',
+            'street' => 'X', 'exterior_number' => '1', 'neighborhood' => 'Centro',
+            'postal_code' => '34000', 'city' => 'Durango', 'state' => 'Durango',
+        ]);
+
+        $this->super = $this->user('SuperAdmin', null);
+        $this->vendedor = $this->user('vendedor', $this->matriz->id);
+        $this->vendedorCentro = $this->user('vendedor', $this->centro->id);
+
+        $this->carlos = Product::where('name', 'CARLOS 70ML')->first();
+        $this->carlos->update(['price' => 350]);
+    }
+
+    private function user(string $role, ?int $branchId): User
+    {
+        $user = User::factory()->create(['username' => 'u'.uniqid(), 'branch_id' => $branchId, 'is_active' => true]);
+        $user->assignRole($role);
+
+        return $user;
+    }
+
+    private function method(string $code): int
+    {
+        return PaymentMethod::where('code', $code)->value('id');
+    }
+
+    private function stock(Branch $branch, Product $product): int
+    {
+        return (int) BranchStock::where('branch_id', $branch->id)->where('product_id', $product->id)->value('stock');
+    }
+
+    private function entry(Branch $branch, int $qty): void
+    {
+        $this->actingAs($this->super)->post('/admin/inventory/entry', [
+            'branch_id' => $branch->id,
+            'type' => 'entrada',
+            'items' => [['product_id' => $this->carlos->id, 'quantity' => $qty]],
+        ])->assertRedirect();
+    }
+
+    private function sell(User $seller, int $qty, array $payments, ?float $cashReceived = null)
+    {
+        return $this->actingAs($seller)->post('/admin/pos', [
+            'items' => [['product_id' => $this->carlos->id, 'aroma_id' => Aroma::where('code', 'M1092')->value('id'), 'quantity' => $qty]],
+            'payments' => $payments,
+            'cash_received' => $cashReceived,
+        ]);
+    }
+
+    public function test_venta_completa_descuenta_stock_y_registra_vendedor(): void
+    {
+        $this->entry($this->matriz, 10);
+        $this->assertSame(10, $this->stock($this->matriz, $this->carlos));
+
+        $this->sell($this->vendedor, 2, [
+            ['payment_method_id' => $this->method('cash'), 'amount' => 400],
+            ['payment_method_id' => $this->method('card'), 'amount' => 300],
+        ], 500)->assertRedirect()->assertSessionHasNoErrors();
+
+        $sale = Sale::first();
+        $this->assertSame('MTZ-'.str_pad((string) $sale->id, 6, '0', STR_PAD_LEFT), $sale->folio);
+        $this->assertSame($this->vendedor->id, $sale->seller_id);
+        $this->assertSame($this->matriz->id, $sale->branch_id);
+        $this->assertEquals(700, $sale->total);
+        $this->assertEquals(100, $sale->change_given);
+        $this->assertSame(8, $this->stock($this->matriz, $this->carlos));
+        $this->assertSame(2, InventoryMovement::count()); // entrada + venta
+    }
+
+    public function test_venta_con_aroma_y_gramos_extras(): void
+    {
+        $grams = Product::where('name', 'GRAMOS EXTRAS')->first();
+        $grams->update(['price' => 10]);
+        $eros = Aroma::where('code', 'M1092')->first();
+
+        $this->entry($this->matriz, 5);
+        $this->actingAs($this->super)->post('/admin/inventory/entry', [
+            'branch_id' => $this->matriz->id, 'type' => 'entrada',
+            'items' => [['product_id' => $grams->id, 'quantity' => 500]],
+        ]);
+
+        // Sin aroma no se puede vender un envase
+        $this->actingAs($this->vendedor)->post('/admin/pos', [
+            'items' => [['product_id' => $this->carlos->id, 'quantity' => 1]],
+            'payments' => [['payment_method_id' => $this->method('cash'), 'amount' => 350]],
+        ])->assertSessionHasErrors('sale');
+
+        // C. 70ML EROS + 5 GR EROS; y el mismo envase con otro aroma en otra línea
+        $this->actingAs($this->vendedor)->post('/admin/pos', [
+            'items' => [
+                ['product_id' => $this->carlos->id, 'aroma_id' => $eros->id, 'quantity' => 1],
+                ['product_id' => $grams->id, 'aroma_id' => $eros->id, 'quantity' => 5],
+                ['product_id' => $this->carlos->id, 'aroma_id' => Aroma::where('code', 'F1283')->value('id'), 'quantity' => 1],
+            ],
+            'payments' => [['payment_method_id' => $this->method('cash'), 'amount' => 750]],
+        ])->assertSessionHasNoErrors();
+
+        $sale = Sale::with('items')->first();
+        $this->assertEquals(750, $sale->total);
+
+        // Aroma concentrado: otro precio; sin precio concentrado se rechaza
+        $this->actingAs($this->vendedor)->post('/admin/pos', [
+            'items' => [['product_id' => $this->carlos->id, 'aroma_id' => $eros->id, 'concentrated' => true, 'quantity' => 1]],
+            'payments' => [['payment_method_id' => $this->method('cash'), 'amount' => 350]],
+        ])->assertSessionHasErrors('sale');
+
+        $this->carlos->update(['concentrated_price' => 450]);
+        $this->actingAs($this->vendedor)->post('/admin/pos', [
+            'items' => [['product_id' => $this->carlos->id, 'aroma_id' => $eros->id, 'concentrated' => true, 'quantity' => 1]],
+            'payments' => [['payment_method_id' => $this->method('cash'), 'amount' => 450]],
+        ])->assertSessionHasNoErrors();
+        $conc = Sale::latest('id')->first()->items()->first();
+        $this->assertTrue($conc->is_concentrated);
+        $this->assertEquals(450, $conc->unit_price);
+
+        // El campo "Rellenable" se puede cambiar desde la lista
+        $this->actingAs($this->vendedor)->patch("/admin/products/{$this->carlos->id}/refillable", ['is_refillable' => false])->assertForbidden();
+        $this->actingAs($this->super)->patch('/admin/products/'.Product::where('name', 'BALON 100ML')->value('id').'/refillable', ['is_refillable' => true])->assertRedirect();
+        $this->assertTrue(Product::where('name', 'BALON 100ML')->first()->is_refillable);
+
+        // Un producto cerrado (crema) se vende sin aroma aunque llegue uno
+        $crema = Product::where('name', 'CREMA MANOS')->first();
+        $crema->update(['price' => 120]);
+        $this->actingAs($this->super)->post('/admin/inventory/entry', [
+            'branch_id' => $this->matriz->id, 'type' => 'entrada',
+            'items' => [['product_id' => $crema->id, 'quantity' => 2]],
+        ]);
+        $this->actingAs($this->vendedor)->post('/admin/pos', [
+            'items' => [['product_id' => $crema->id, 'aroma_id' => $eros->id, 'quantity' => 1]],
+            'payments' => [['payment_method_id' => $this->method('card'), 'amount' => 120]],
+        ])->assertSessionHasNoErrors();
+        $this->assertNull(Sale::latest('id')->first()->items()->first()->aroma_id);
+        $this->assertSame(2, $sale->items->where('aroma_id', $eros->id)->count());
+        $this->assertSame(2, $this->stock($this->matriz, $this->carlos)); // entrada 5 − 2 normales − 1 concentrado
+        $this->assertSame(495, $this->stock($this->matriz, $grams));
+
+        $this->actingAs($this->super)->get('/admin/reports')
+            ->assertInertia(fn ($page) => $page->where('byAroma.0.code', 'M1092')->where('byAroma.0.grams', 5));
+    }
+
+    public function test_no_vende_sin_existencia_ni_con_pagos_incompletos(): void
+    {
+        $this->entry($this->matriz, 1);
+
+        $this->sell($this->vendedor, 2, [['payment_method_id' => $this->method('cash'), 'amount' => 700]])
+            ->assertSessionHasErrors('sale');
+
+        $this->sell($this->vendedor, 1, [['payment_method_id' => $this->method('cash'), 'amount' => 100]])
+            ->assertSessionHasErrors('sale');
+
+        $this->assertSame(0, Sale::count());
+        $this->assertSame(1, $this->stock($this->matriz, $this->carlos));
+    }
+
+    public function test_vendedor_no_puede_asignar_otro_vendedor_ni_vender_en_otra_sucursal(): void
+    {
+        $this->entry($this->matriz, 5);
+        $this->entry($this->centro, 5);
+
+        $this->actingAs($this->vendedor)->post('/admin/pos', [
+            'branch_id' => $this->centro->id,
+            'seller_id' => $this->vendedorCentro->id,
+            'items' => [['product_id' => $this->carlos->id, 'aroma_id' => Aroma::where('code', 'M1092')->value('id'), 'quantity' => 1]],
+            'payments' => [['payment_method_id' => $this->method('transfer'), 'amount' => 350]],
+        ])->assertRedirect();
+
+        $sale = Sale::first();
+        $this->assertSame($this->matriz->id, $sale->branch_id); // se fuerza su sucursal
+        $this->assertSame($this->vendedor->id, $sale->seller_id); // y su propio usuario
+    }
+
+    public function test_cada_sucursal_ve_solo_sus_ventas(): void
+    {
+        $this->entry($this->matriz, 5);
+        $this->entry($this->centro, 5);
+        $this->sell($this->vendedor, 1, [['payment_method_id' => $this->method('cash'), 'amount' => 350]]);
+        $this->sell($this->vendedorCentro, 1, [['payment_method_id' => $this->method('cash'), 'amount' => 350]]);
+
+        $saleCentro = Sale::where('branch_id', $this->centro->id)->first();
+
+        $this->actingAs($this->vendedor)->get("/admin/sales/{$saleCentro->id}")->assertForbidden();
+        $this->actingAs($this->super)->get("/admin/sales/{$saleCentro->id}")->assertOk();
+
+        $this->actingAs($this->vendedor)->get('/admin/sales')
+            ->assertInertia(fn ($page) => $page->where('sales.total', 1));
+        $this->actingAs($this->super)->get('/admin/sales')
+            ->assertInertia(fn ($page) => $page->where('sales.total', 2));
+    }
+
+    public function test_cancelacion_requiere_aprobacion_y_regresa_stock(): void
+    {
+        $this->entry($this->matriz, 5);
+        $this->sell($this->vendedor, 2, [['payment_method_id' => $this->method('cash'), 'amount' => 700]]);
+        $sale = Sale::first();
+
+        $this->actingAs($this->vendedor)
+            ->post("/admin/sales/{$sale->id}/cancellation", ['reason' => 'Cliente se arrepintió'])
+            ->assertRedirect();
+
+        $request = SaleCancellationRequest::first();
+        $this->assertSame('pending', $request->status);
+        $this->assertSame('completed', $sale->fresh()->status);
+        $this->assertSame(3, $this->stock($this->matriz, $this->carlos));
+
+        // El vendedor no puede aprobar
+        $this->actingAs($this->vendedor)->post("/admin/cancellations/{$request->id}/approve")->assertForbidden();
+
+        $this->actingAs($this->super)->post("/admin/cancellations/{$request->id}/approve")->assertRedirect();
+
+        $this->assertSame('cancelled', $sale->fresh()->status);
+        $this->assertSame('approved', $request->fresh()->status);
+        $this->assertSame(5, $this->stock($this->matriz, $this->carlos));
+    }
+
+    public function test_traspaso_se_aplica_solo_al_aprobar(): void
+    {
+        $this->entry($this->matriz, 10);
+
+        $this->actingAs($this->vendedor)
+            ->post('/admin/transfers', ['to_branch_id' => $this->centro->id, 'items' => [['product_id' => $this->carlos->id, 'quantity' => 4]]])
+            ->assertForbidden(); // el vendedor no tiene transfers.create
+
+        $encargado = $this->user('encargado', $this->matriz->id);
+
+        $this->actingAs($encargado)
+            ->post('/admin/transfers', ['to_branch_id' => $this->centro->id, 'items' => [['product_id' => $this->carlos->id, 'quantity' => 4]]])
+            ->assertRedirect();
+
+        $transfer = StockTransfer::first();
+        $this->assertSame('pending', $transfer->status);
+        $this->assertSame(10, $this->stock($this->matriz, $this->carlos));
+
+        $this->actingAs($encargado)->post("/admin/transfers/{$transfer->id}/approve")->assertForbidden();
+        $this->actingAs($this->super)->post("/admin/transfers/{$transfer->id}/approve")->assertRedirect();
+
+        $this->assertSame('approved', $transfer->fresh()->status);
+        $this->assertSame(6, $this->stock($this->matriz, $this->carlos));
+        $this->assertSame(4, $this->stock($this->centro, $this->carlos));
+    }
+
+    public function test_traspasos_requieren_mas_de_una_sucursal(): void
+    {
+        $this->centro->update(['is_active' => false]);
+
+        $this->actingAs($this->super)->get('/admin/transfers/create')->assertRedirect('/admin/transfers');
+        $this->actingAs($this->super)
+            ->post('/admin/transfers', ['to_branch_id' => $this->centro->id, 'items' => [['product_id' => $this->carlos->id, 'quantity' => 1]]])
+            ->assertRedirect('/admin/transfers');
+        $this->assertDatabaseCount('stock_transfers', 0);
+
+        $routes = collect(app(\App\View\Composers\MenuComposer::class)->getMenus())
+            ->flatMap(fn ($m) => $m->is_submenu ? $m->links->pluck('route') : [$m->route]);
+        $this->assertNotContains('admin.transfers.index', $routes);
+    }
+
+    public function test_cierre_diario_separa_formas_de_pago_y_bloquea_ventas(): void
+    {
+        $this->entry($this->matriz, 10);
+        $this->sell($this->vendedor, 1, [['payment_method_id' => $this->method('cash'), 'amount' => 350]]);
+        $this->sell($this->vendedor, 1, [['payment_method_id' => $this->method('card'), 'amount' => 350]]);
+        $this->sell($this->vendedor, 2, [
+            ['payment_method_id' => $this->method('transfer'), 'amount' => 500],
+            ['payment_method_id' => $this->method('cash'), 'amount' => 200],
+        ]);
+
+        $this->actingAs($this->vendedor)->get('/admin/closings/create')->assertOk();
+
+        $this->actingAs($this->vendedor)->post('/admin/closings', [
+            'date' => today()->toDateString(),
+            'opening_cash' => 500,
+            'cash_counted' => 1040,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $closing = CashClosing::first();
+        $this->assertEquals(1400, $closing->total_sales);
+        $this->assertEquals(550, $closing->cash_total);
+        $this->assertEquals(350, $closing->card_total);
+        $this->assertEquals(500, $closing->transfer_total);
+        $this->assertEquals(1050, $closing->cash_expected);
+        $this->assertEquals(-10, $closing->difference);
+        $this->assertSame(4, $closing->items_count);
+        $this->assertSame(3, Sale::whereNotNull('cash_closing_id')->count());
+        $this->assertSame(4, $closing->seller_totals[0]['items_count']);
+
+        // Día cerrado: no más ventas
+        $this->sell($this->vendedor, 1, [['payment_method_id' => $this->method('cash'), 'amount' => 350]])
+            ->assertSessionHasErrors('sale');
+
+        // Reabrir solo SuperAdmin
+        $this->actingAs($this->vendedor)->delete("/admin/closings/{$closing->id}")->assertForbidden();
+        $this->actingAs($this->super)->delete("/admin/closings/{$closing->id}")->assertRedirect();
+        $this->assertSame(0, CashClosing::count());
+    }
+
+    public function test_todas_las_pantallas_cargan(): void
+    {
+        $this->entry($this->matriz, 3);
+        $this->sell($this->vendedor, 1, [['payment_method_id' => $this->method('cash'), 'amount' => 350]]);
+        $sale = Sale::first();
+
+        foreach (['/admin/dashboard', '/admin/pos', '/admin/sales', "/admin/sales/{$sale->id}", "/admin/sales/{$sale->id}/ticket",
+            '/admin/cancellations', '/admin/closings', '/admin/closings/create', '/admin/inventory', '/admin/inventory/movements',
+            '/admin/inventory/entry', '/admin/transfers', '/admin/transfers/create', '/admin/reports', '/admin/reports/export',
+            '/admin/products', '/admin/products/create', '/admin/fragancias', '/admin/fragancias/create', "/admin/products/{$this->carlos->id}/edit", '/admin/users', '/admin/users/create', '/admin/branches'] as $url) {
+            $this->actingAs($this->super)->get($url)->assertOk();
+        }
+
+        foreach (['/admin/dashboard', '/admin/pos', '/admin/sales', '/admin/inventory', '/admin/closings'] as $url) {
+            $this->actingAs($this->vendedor)->get($url)->assertOk();
+        }
+
+        $this->actingAs($this->vendedor)->get('/admin/reports')->assertForbidden();
+        $this->actingAs($this->vendedor)->get('/admin/users')->assertForbidden();
+    }
+
+    public function test_usuario_inactivo_no_inicia_sesion(): void
+    {
+        $this->vendedor->update(['is_active' => false]);
+
+        $this->post('/login', ['username' => $this->vendedor->username, 'password' => 'password'])
+            ->assertSessionHasErrors('username');
+
+        $this->assertGuest();
+    }
+
+    public function test_ninguna_ruta_del_admin_exige_mas_de_un_permiso(): void
+    {
+        $offenders = collect(Route::getRoutes()->getRoutes())
+            ->filter(fn ($route) => str_starts_with($route->uri(), 'admin/'))
+            ->filter(fn ($route) => collect($route->gatherMiddleware())
+                ->filter(fn ($m) => is_string($m) && str_starts_with($m, 'permission:'))
+                ->count() !== 1)
+            ->map(fn ($route) => $route->uri())
+            ->values()
+            ->all();
+
+        $this->assertSame([], $offenders);
+    }
+}

@@ -1,0 +1,137 @@
+<script setup lang="ts">
+import { Head, Link, router } from '@inertiajs/vue3';
+import { ArrowLeft, Printer, RotateCcw } from 'lucide-vue-next';
+import Swal from 'sweetalert2';
+
+import { dateOnly, dateTime, money, saleStatusBadge } from '@/lib/pos';
+import admin from '@/routes/admin';
+
+const props = defineProps<{
+    closing: any;
+    products: { id: number; name: string; quantity: number; total: number }[];
+    sales: any[];
+    currentTotal: number;
+    canReopen: boolean;
+}>();
+
+defineOptions({
+    layout: {
+        breadcrumbs: [
+            { title: 'Panel', href: admin.dashboard() },
+            { title: 'Cierres del día', href: admin.closings.index() },
+            { title: 'Detalle', href: '#' },
+        ],
+    },
+});
+
+const reopen = async () => {
+    const r = await Swal.fire({
+        title: '¿Reabrir el día?',
+        text: 'Se eliminará este cierre y la sucursal podrá volver a registrar ventas en esa fecha.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Reabrir',
+        cancelButtonText: 'Cancelar',
+    });
+
+    if (r.isConfirmed) {
+        router.delete(admin.closings.destroy(props.closing.id).url);
+    }
+};
+
+const c = props.closing;
+const printPage = (): void => window.print();
+</script>
+
+<template>
+    <Head :title="`Cierre ${closing.closing_date}`" />
+
+    <div class="admin-page">
+        <div class="admin-page-header">
+            <div>
+                <p class="admin-page-eyebrow">Cierre del día</p>
+                <h1 class="admin-page-title">{{ c.branch?.name }} · {{ dateOnly(c.closing_date) }}</h1>
+                <p class="admin-page-subtitle">Cerrado por {{ c.closed_by?.name }} el {{ dateTime(c.created_at) }}</p>
+            </div>
+            <div class="admin-page-header-actions no-print">
+                <Link :href="admin.closings.index().url" class="admin-btn admin-btn-secondary"><ArrowLeft :size="14" /> Cierres</Link>
+                <button type="button" class="admin-btn admin-btn-secondary" @click="printPage"><Printer :size="14" /> Imprimir</button>
+                <button v-if="canReopen" type="button" class="admin-btn admin-btn-danger" @click="reopen"><RotateCcw :size="14" /> Reabrir día</button>
+            </div>
+        </div>
+
+        <div v-if="Math.abs(currentTotal - Number(c.total_sales)) > 0.009" class="alert alert-warn">
+            Después del cierre se aprobaron cancelaciones: el total actual de ventas del día es {{ money(currentTotal) }} (al cierre: {{ money(c.total_sales) }}).
+        </div>
+
+        <div class="kpi-grid">
+            <div class="kpi accent-blue"><div class="kpi-label">Total vendido</div><div class="kpi-value">{{ money(c.total_sales) }}</div><div class="kpi-sub">{{ c.sales_count }} ventas · {{ c.items_count }} piezas</div></div>
+            <div class="kpi accent-green"><div class="kpi-label">Efectivo</div><div class="kpi-value">{{ money(c.cash_total) }}</div></div>
+            <div class="kpi accent-purple"><div class="kpi-label">Tarjeta</div><div class="kpi-value">{{ money(c.card_total) }}</div></div>
+            <div class="kpi accent-pink"><div class="kpi-label">Transferencia</div><div class="kpi-value">{{ money(c.transfer_total) }}</div></div>
+            <div class="kpi accent-red"><div class="kpi-label">Canceladas</div><div class="kpi-value">{{ c.cancelled_count }}</div></div>
+        </div>
+
+        <div class="panel-grid">
+            <div class="panel">
+                <div class="panel-header"><h2 class="panel-title">Arqueo de caja</h2></div>
+                <div class="panel-body">
+                    <dl class="dl">
+                        <dt>Fondo inicial</dt><dd>{{ money(c.opening_cash) }}</dd>
+                        <dt>Ventas en efectivo</dt><dd>{{ money(c.cash_total) }}</dd>
+                        <dt>Efectivo esperado</dt><dd>{{ money(c.cash_expected) }}</dd>
+                        <dt>Efectivo contado</dt><dd>{{ money(c.cash_counted) }}</dd>
+                        <dt>Diferencia</dt>
+                        <dd>
+                            <span class="badge" :class="Number(c.difference) === 0 ? 'badge-green' : Number(c.difference) < 0 ? 'badge-red' : 'badge-amber'">
+                                {{ Number(c.difference) === 0 ? 'Cuadra' : Number(c.difference) < 0 ? 'Faltante' : 'Sobrante' }} {{ money(c.difference) }}
+                            </span>
+                        </dd>
+                        <template v-if="Number(c.total_discount) > 0"><dt>Descuentos</dt><dd>{{ money(c.total_discount) }}</dd></template>
+                        <template v-if="c.notes"><dt>Notas</dt><dd>{{ c.notes }}</dd></template>
+                    </dl>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header"><h2 class="panel-title">Por vendedor</h2></div>
+                <table class="tbl">
+                    <thead><tr><th>Vendedor</th><th class="center">Ventas</th><th class="center">Piezas</th><th class="num">Total</th></tr></thead>
+                    <tbody>
+                        <tr v-for="s in c.seller_totals" :key="s.seller_id ?? 0">
+                            <td>{{ s.name }}</td><td class="center">{{ s.sales_count }}</td><td class="center">{{ s.items_count }}</td><td class="num">{{ money(s.total) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="panel-grid">
+            <div class="panel">
+                <div class="panel-header"><h2 class="panel-title">Productos vendidos</h2></div>
+                <table class="tbl">
+                    <thead><tr><th>Producto</th><th class="center">Piezas</th><th class="num">Importe</th></tr></thead>
+                    <tbody>
+                        <tr v-for="p in products" :key="p.id"><td>{{ p.name }}</td><td class="center">{{ p.quantity }}</td><td class="num">{{ money(p.total) }}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header"><h2 class="panel-title">Ventas del día</h2></div>
+                <table class="tbl">
+                    <thead><tr><th>Folio</th><th>Hora</th><th>Vendedor</th><th class="num">Total</th><th></th></tr></thead>
+                    <tbody>
+                        <tr v-for="s in sales" :key="s.id">
+                            <td><Link :href="admin.sales.show(s.id).url" class="link">{{ s.folio }}</Link></td>
+                            <td>{{ new Date(s.sold_at).toLocaleTimeString('es-MX', { timeStyle: 'short' }) }}</td>
+                            <td>{{ s.seller?.name }}</td>
+                            <td class="num">{{ money(s.total) }}</td>
+                            <td><span v-if="s.status === 'cancelled'" class="badge" :class="saleStatusBadge(s.status)">Cancelada</span></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</template>

@@ -1,0 +1,216 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Branch;
+use App\Models\BranchStock;
+use App\Models\InventoryMovement;
+use App\Models\Product;
+use App\Models\User;
+use App\Services\InventoryService;
+use App\Support\BranchAccess;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+use RuntimeException;
+
+/**
+ * Existencias por sucursal, historial de movimientos y entradas / ajustes.
+ */
+class InventoryController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $user = $request->user();
+        $branchId = BranchAccess::filterId($request);
+        $search = $request->string('search')->trim()->toString();
+        $onlyLow = $request->boolean('low');
+
+        $branches = BranchAccess::branches($user);
+        $visibleBranches = $branchId === null ? $branches : $branches->where('id', $branchId)->values();
+
+        $stocks = BranchStock::query()
+            ->whereIn('branch_id', $visibleBranches->pluck('id'))
+            ->get(['branch_id', 'product_id', 'stock'])
+            ->groupBy('product_id');
+
+        $rows = Product::query()
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q
+                ->where('name', 'like', "%{$search}%")
+                ->orWhere('code', 'like', "%{$search}%")
+                ->orWhere('category', 'like', "%{$search}%")))
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get(['id', 'code', 'name', 'category', 'unit', 'price', 'min_stock', 'is_active'])
+            ->map(function (Product $p) use ($stocks, $visibleBranches) {
+                $byBranch = $visibleBranches->mapWithKeys(fn ($b) => [
+                    $b->id => (int) ($stocks[$p->id] ?? collect())->firstWhere('branch_id', $b->id)?->stock,
+                ]);
+
+                $low = $byBranch->contains(fn ($s) => $s <= $p->min_stock);
+
+                return [
+                    'id' => $p->id,
+                    'code' => $p->code,
+                    'name' => $p->name,
+                    'category' => $p->category,
+                    'unit' => $p->unit,
+                    'price' => (float) $p->price,
+                    'min_stock' => $p->min_stock,
+                    'is_active' => $p->is_active,
+                    'stocks' => $byBranch,
+                    'total' => $byBranch->sum(),
+                    'low' => $low,
+                    'value' => round($byBranch->sum() * (float) $p->price, 2),
+                ];
+            })
+            ->when($onlyLow, fn ($c) => $c->where('low', true))
+            ->values();
+
+        return Inertia::render('admin/pos/inventory/Index', [
+            'rows' => $rows,
+            'branches' => $visibleBranches->values(),
+            'allBranches' => $branches,
+            'canAllBranches' => BranchAccess::all($user),
+            'filters' => ['search' => $search, 'branch_id' => $branchId, 'low' => $onlyLow],
+            'summary' => [
+                'units' => $rows->sum('total'),
+                'value' => round($rows->sum('value'), 2),
+                'low' => $rows->where('low', true)->where('is_active', true)->count(),
+            ],
+            'canEntry' => $user->can('inventory.entry'),
+        ]);
+    }
+
+    public function movements(Request $request): Response
+    {
+        $user = $request->user();
+        $branchId = BranchAccess::filterId($request);
+
+        $filters = [
+            'branch_id' => $branchId,
+            'product_id' => $request->integer('product_id') ?: null,
+            'type' => $request->string('type')->toString(),
+            'user_id' => $request->integer('user_id') ?: null,
+            'from' => $request->input('from'),
+            'to' => $request->input('to'),
+        ];
+
+        $movements = InventoryMovement::query()
+            ->tap(fn ($q) => BranchAccess::scope($q, $branchId))
+            ->when($filters['product_id'], fn ($q, $id) => $q->where('product_id', $id))
+            ->when($filters['type'] !== '', fn ($q) => $q->where('type', $filters['type']))
+            ->when($filters['user_id'], fn ($q, $id) => $q->where('user_id', $id))
+            ->when($filters['from'], fn ($q, $d) => $q->whereDate('created_at', '>=', $d))
+            ->when($filters['to'], fn ($q, $d) => $q->whereDate('created_at', '<=', $d))
+            ->with(['branch:id,name', 'product:id,code,name,unit', 'user:id,name', 'reference'])
+            ->latest('id')
+            ->paginate(30)
+            ->withQueryString();
+
+        $movements->getCollection()->transform(function (InventoryMovement $m) {
+            $m->reference_label = match (true) {
+                $m->reference instanceof \App\Models\Sale => $m->reference->folio,
+                $m->reference instanceof \App\Models\StockTransfer => $m->reference->folio,
+                default => null,
+            };
+            $m->reference_kind = $m->reference ? class_basename($m->reference) : null;
+            $m->unsetRelation('reference');
+
+            return $m;
+        });
+
+        return Inertia::render('admin/pos/inventory/Movements', [
+            'movements' => $movements,
+            'filters' => $filters,
+            'types' => InventoryMovement::TYPES,
+            'branches' => BranchAccess::branches($user),
+            'canAllBranches' => BranchAccess::all($user),
+            'products' => Product::query()->orderBy('name')->get(['id', 'code', 'name']),
+            'users' => User::query()
+                ->whereIn('id', InventoryMovement::query()->select('user_id')->distinct())
+                ->orderBy('name')
+                ->get(['id', 'name']),
+        ]);
+    }
+
+    public function create(Request $request): Response
+    {
+        $user = $request->user();
+        $branchId = BranchAccess::operatingId($request, $request->integer('branch_id') ?: null);
+
+        $stocks = BranchStock::query()->where('branch_id', $branchId)->pluck('stock', 'product_id');
+
+        return Inertia::render('admin/pos/inventory/Entry', [
+            'branch' => Branch::find($branchId)?->only(['id', 'name']),
+            'branches' => BranchAccess::branches($user)->where('is_active', true)->values(),
+            'canAllBranches' => BranchAccess::all($user),
+            'type' => $request->input('type', 'entrada'),
+            'products' => Product::query()
+                ->where('is_active', true)
+                ->orderBy('category')
+                ->orderBy('name')
+                ->get(['id', 'code', 'name', 'category', 'unit'])
+                ->map(fn ($p) => [...$p->toArray(), 'stock' => (int) ($stocks[$p->id] ?? 0)]),
+        ]);
+    }
+
+    public function store(Request $request, InventoryService $inventory): RedirectResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+            'type' => ['required', Rule::in(['entrada', 'ajuste', 'merma'])],
+            'notes' => [Rule::requiredIf(fn () => $request->input('type') !== 'entrada'), 'nullable', 'string', 'max:1000'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
+            'items.*.quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
+        ], [
+            'notes.required' => 'Indica el motivo del ajuste o la merma.',
+            'items.required' => 'Captura la cantidad de al menos un producto.',
+        ]);
+
+        $branchId = BranchAccess::operatingId($request, $validated['branch_id'] ?? null);
+        BranchAccess::ensure($user, $branchId);
+
+        $items = collect($validated['items'])->filter(fn ($i) => $validated['type'] === 'ajuste' || $i['quantity'] > 0);
+
+        if ($items->isEmpty()) {
+            return back()->withErrors(['items' => 'Captura la cantidad de al menos un producto.']);
+        }
+
+        try {
+            $count = DB::transaction(function () use ($items, $validated, $branchId, $inventory) {
+                $count = 0;
+
+                foreach ($items as $item) {
+                    $qty = (int) $item['quantity'];
+
+                    $movement = match ($validated['type']) {
+                        'entrada' => $inventory->move($branchId, $item['product_id'], $qty, 'entrada', null, $validated['notes'] ?? null),
+                        'merma' => $inventory->move($branchId, $item['product_id'], -$qty, 'merma', null, $validated['notes']),
+                        'ajuste' => $inventory->setTo($branchId, $item['product_id'], $qty, $validated['notes']),
+                    };
+
+                    $count += $movement ? 1 : 0;
+                }
+
+                return $count;
+            });
+        } catch (RuntimeException $e) {
+            return back()->withErrors(['items' => $e->getMessage()]);
+        }
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $count ? "Se registraron {$count} movimientos de inventario." : 'No hubo diferencias que ajustar.',
+        ]);
+
+        return redirect()->route('admin.inventory.index', ['branch_id' => BranchAccess::all($user) ? $branchId : null]);
+    }
+}

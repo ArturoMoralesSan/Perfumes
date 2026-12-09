@@ -1,0 +1,294 @@
+/* =========================================================
+   LOGIN — identidad Perfumes Europeos
+   Azul #006cff · Navy #182962 · Rojo #f6101e · Fjalla One / Roboto
+   ========================================================= */
+
+:root {
+    --pe-blue: #006cff;
+    --pe-navy: #182962;
+    --pe-navy-deep: #111d47;
+    --pe-red: #f6101e;
+    --pe-gray: #f5f7f9;
+    --pe-text: #57595c;
+    --pe-border: #dde3ec;
+}
+
+.auth-page {
+    display: grid;
+    grid-template-columns: minmax(360px, 44%) 1fr;
+    min-height: 100vh;
+    background: var(--pe-gray);
+    font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* ---------- Panel de marca ---------- */
+
+.auth-brand {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 48px 56px;
+    overflow: hidden;
+    background:
+        radial-gradient(circle at 85% 10%, rgba(0, 108, 255, 0.35), transparent 45%),
+        linear-gradient(160deg, var(--pe-navy) 0%, var(--pe-navy-deep) 100%);
+    color: #fff;
+}
+
+.auth-brand-flag {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    width: 14px;
+    height: 100%;
+}
+
+.auth-brand-flag span {
+    flex: 1;
+}
+
+.auth-brand-flag span:nth-child(1) { background: var(--pe-blue); }
+.auth-brand-flag span:nth-child(2) { background: #fff; }
+.auth-brand-flag span:nth-child(3) { background: var(--pe-red); }
+
+.auth-brand-body {
+    max-width: 420px;
+    margin: auto 0;
+}
+
+.auth-brand-logo {
+    width: 210px;
+    height: auto;
+    margin-bottom: 40px;
+}
+
+.auth-brand-title {
+    margin: 0 0 14px;
+    color: #fff;
+    font-family: 'Fjalla One', 'Roboto', sans-serif;
+    font-size: 2.4rem;
+    font-weight: 400;
+    line-height: 1.1;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+}
+
+.auth-brand-text {
+    margin: 0 0 28px;
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 0.98rem;
+    line-height: 1.6;
+}
+
+.auth-brand-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.auth-brand-list li {
+    position: relative;
+    padding-left: 22px;
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 0.9rem;
+}
+
+.auth-brand-list li::before {
+    content: '';
+    position: absolute;
+    top: 7px;
+    left: 0;
+    width: 10px;
+    height: 10px;
+    background: var(--pe-blue);
+    box-shadow: 4px 4px 0 var(--pe-red);
+}
+
+.auth-brand-foot {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 0.75rem;
+}
+
+/* ---------- Acceso ---------- */
+
+.auth-main {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 24px;
+}
+
+.auth-main-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    width: 100%;
+    max-width: 420px;
+}
+
+.auth-logo {
+    display: none;
+    justify-content: center;
+}
+
+.auth-logo img {
+    width: 190px;
+    height: auto;
+}
+
+.auth-card {
+    gap: 0 !important;
+    padding: 0 !important;
+    border: 1px solid var(--pe-border) !important;
+    border-top: 4px solid var(--pe-blue) !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    box-shadow: 0 18px 50px rgba(24, 41, 98, 0.12) !important;
+}
+
+.auth-card-header {
+    padding: 30px 32px 6px !important;
+    text-align: left;
+}
+
+.auth-card-title {
+    color: var(--pe-navy) !important;
+    font-family: 'Fjalla One', 'Roboto', sans-serif;
+    font-size: 1.6rem !important;
+    font-weight: 400 !important;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+}
+
+.auth-card-description {
+    margin-top: 4px;
+    color: var(--pe-text) !important;
+    font-size: 0.88rem !important;
+}
+
+.auth-card-content {
+    padding: 20px 32px 30px !important;
+}
+
+.auth-card form {
+    gap: 18px !important;
+}
+
+.auth-card label {
+    color: var(--pe-navy) !important;
+    font-size: 0.8rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.auth-card input:not([type="checkbox"]):not([type="radio"]) {
+    height: 48px !important;
+    padding: 0 14px !important;
+    border: 1px solid var(--pe-border) !important;
+    border-radius: 0 !important;
+    background: var(--pe-gray) !important;
+    color: var(--pe-navy) !important;
+    font-size: 0.95rem !important;
+    box-shadow: none !important;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.auth-card input:not([type="checkbox"]):not([type="radio"]):focus {
+    border-color: var(--pe-blue) !important;
+    background: #fff !important;
+    outline: none !important;
+    box-shadow: 0 0 0 3px rgba(0, 108, 255, 0.15) !important;
+}
+
+.auth-card input[type="checkbox"] {
+    accent-color: var(--pe-blue);
+}
+
+.auth-card button[type="button"] {
+    color: var(--pe-text) !important;
+}
+
+.auth-card button[type="button"]:hover {
+    color: var(--pe-blue) !important;
+}
+
+.auth-card a {
+    color: var(--pe-blue) !important;
+    font-weight: 600;
+    text-decoration: none !important;
+}
+
+.auth-card a:hover {
+    color: var(--pe-navy) !important;
+}
+
+.auth-card [data-slot="form-message"],
+.auth-card .text-destructive {
+    color: var(--pe-red) !important;
+    font-size: 0.8rem !important;
+}
+
+.auth-card .text-green-600 {
+    color: #0f8a5f !important;
+}
+
+/* Botón "Iniciar sesión" como .pe-btn del sitio: azul, hover navy */
+.auth-card button[type="submit"] {
+    width: 100%;
+    min-height: 50px;
+    border: none !important;
+    border-radius: 0 !important;
+    background: var(--pe-blue) !important;
+    color: #fff !important;
+    font-size: 0.9rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    box-shadow: none !important;
+    transition: background 0.3s;
+    cursor: pointer;
+}
+
+.auth-card button[type="submit"]:hover {
+    background: var(--pe-navy) !important;
+}
+
+.auth-card button[type="submit"]:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+}
+
+.auth-logout-link,
+.auth-switch-button {
+    color: var(--pe-blue) !important;
+    font-weight: 600;
+}
+
+.auth-logout-link:hover,
+.auth-switch-button:hover {
+    color: var(--pe-navy) !important;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 900px) {
+    .auth-page {
+        grid-template-columns: 1fr;
+    }
+
+    .auth-brand {
+        display: none;
+    }
+
+    .auth-logo {
+        display: flex;
+    }
+}

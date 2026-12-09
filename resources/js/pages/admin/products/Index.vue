@@ -1,0 +1,120 @@
+<script setup lang="ts">
+import { Head, Link, router } from '@inertiajs/vue3';
+import { Edit, Plus, Trash2 } from 'lucide-vue-next';
+import Swal from 'sweetalert2';
+import { ref } from 'vue';
+
+import PageHeader from '@/components/admin/PageHeader.vue';
+import Pager from '@/components/pos/Pager.vue';
+import { applyFilters, money, num, type Paginated } from '@/lib/pos';
+import admin from '@/routes/admin';
+
+const props = defineProps<{
+    products: Paginated<any>;
+    filters: { search: string };
+}>();
+
+defineOptions({
+    layout: {
+        breadcrumbs: [
+            { title: 'Panel', href: admin.dashboard() },
+            { title: 'Productos', href: admin.products.index() },
+        ],
+    },
+});
+
+const search = ref(props.filters.search ?? '');
+const submit = () => applyFilters(admin.products.index().url, { search: search.value });
+
+const toggleRefillable = (p: any, value: boolean) => {
+    router.patch(admin.products.refillable(p.id).url, { is_refillable: value }, { preserveScroll: true, preserveState: true });
+};
+
+const destroy = async (p: any) => {
+    const r = await Swal.fire({
+        title: `¿Eliminar "${p.name}"?`,
+        text: 'Si el producto ya tiene ventas o movimientos solo se desactivará para conservar el historial.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Sí, continuar',
+        cancelButtonText: 'Cancelar',
+        reverseButtons: true,
+    });
+
+    if (r.isConfirmed) {
+        router.delete(admin.products.destroy(p.id).url, { preserveScroll: true });
+    }
+};
+</script>
+
+<template>
+    <Head title="Productos" />
+
+    <div class="admin-page">
+        <PageHeader
+            eyebrow="Inventario"
+            title="Productos"
+            subtitle="Envases rellenables (se llenan con la fragancia que elija el cliente) y productos cerrados. Los productos sin precio no se pueden vender."
+            :actions="[{ label: 'Nuevo producto', href: admin.products.create().url, icon: Plus }]"
+        />
+
+        <form class="pos-filters" @submit.prevent="submit">
+            <label style="flex: 1">Buscar<input v-model="search" type="search" class="admin-form-input" placeholder="Nombre, código o categoría" style="width: 100%" /></label>
+            <button type="submit" class="admin-btn admin-btn-primary">Buscar</button>
+        </form>
+
+        <div class="panel">
+            <div class="tbl-wrap">
+                <table class="tbl">
+                    <thead>
+                        <tr>
+                            <th>Código</th>
+                            <th>Producto</th>
+                            <th>Categoría</th>
+                            <th>Unidad</th>
+                            <th class="center">Rellenable</th>
+                            <th class="num">Precio</th>
+                            <th class="num">Stock mínimo</th>
+                            <th class="num">Existencia total</th>
+                            <th>Estado</th>
+                            <th class="num">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="p in products.data" :key="p.id">
+                            <td class="muted">{{ p.code }}</td>
+                            <td>
+                                <strong>{{ p.name }}</strong>
+                            </td>
+                            <td>{{ p.category }}</td>
+                            <td>{{ p.unit }}</td>
+                            <td class="center">
+                                <label class="admin-switch" :title="p.is_refillable ? 'Rellenable: pide fragancia al vender' : 'Producto cerrado: se vende sin fragancia'">
+                                    <input type="checkbox" :checked="p.is_refillable" @change="toggleRefillable(p, ($event.target as HTMLInputElement).checked)" />
+                                    <span class="admin-switch-slider"></span>
+                                </label>
+                                <div class="muted">{{ p.is_refillable ? 'Sí' : 'No (cerrado)' }}</div>
+                            </td>
+                            <td class="num">
+                                <span v-if="Number(p.price) > 0">{{ money(p.price) }}</span>
+                                <div v-if="p.is_refillable && Number(p.concentrated_price) > 0" class="muted">Concentrado {{ money(p.concentrated_price) }}</div>
+                                <span v-else class="badge badge-red">Sin precio</span>
+                            </td>
+                            <td class="num">{{ p.min_stock }}</td>
+                            <td class="num">{{ num(p.total_stock ?? 0) }}</td>
+                            <td>
+                                <span class="badge" :class="p.is_active ? 'badge-green' : 'badge-red'">{{ p.is_active ? 'Activo' : 'Inactivo' }}</span>
+                            </td>
+                            <td class="num" style="white-space: nowrap">
+                                <Link :href="admin.products.edit(p.id).url" class="admin-btn admin-btn-secondary btn-sm"><Edit :size="13" /></Link>
+                                <button type="button" class="admin-btn admin-btn-secondary btn-sm" style="margin-left: 4px" @click="destroy(p)"><Trash2 :size="13" /></button>
+                            </td>
+                        </tr>
+                        <tr v-if="!products.data.length"><td colspan="10" class="tbl-empty">Sin productos.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <Pager :links="products.links" :total="products.total" :from="products.from" :to="products.to" />
+        </div>
+    </div>
+</template>
