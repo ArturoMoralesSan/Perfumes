@@ -29,15 +29,15 @@ class OrderConfirmationMail extends Mailable
         if ($this->forAdmin) {
             return new Envelope(
                 subject: 'Nueva venta realizada '
-                    . $this->sale->folio
-                    . ' | Sonríe Corriendo',
+                    .$this->sale->folio
+                    .' | Sonríe Corriendo',
             );
         }
 
         return new Envelope(
             subject: 'Confirmación de tu pedido '
-                . $this->sale->folio
-                . ' | Sonríe Corriendo',
+                .$this->sale->folio
+                .' | Sonríe Corriendo',
         );
     }
 

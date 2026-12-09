@@ -7,6 +7,8 @@ use App\Models\Branch;
 use App\Models\BranchStock;
 use App\Models\InventoryMovement;
 use App\Models\Product;
+use App\Models\Sale;
+use App\Models\StockTransfer;
 use App\Models\User;
 use App\Services\InventoryService;
 use App\Support\BranchAccess;
@@ -114,8 +116,8 @@ class InventoryController extends Controller
 
         $movements->getCollection()->transform(function (InventoryMovement $m) {
             $m->reference_label = match (true) {
-                $m->reference instanceof \App\Models\Sale => $m->reference->folio,
-                $m->reference instanceof \App\Models\StockTransfer => $m->reference->folio,
+                $m->reference instanceof Sale => $m->reference->folio,
+                $m->reference instanceof StockTransfer => $m->reference->folio,
                 default => null,
             };
             $m->reference_kind = $m->reference ? class_basename($m->reference) : null;

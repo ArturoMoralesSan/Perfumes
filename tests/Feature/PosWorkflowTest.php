@@ -13,6 +13,7 @@ use App\Models\Sale;
 use App\Models\SaleCancellationRequest;
 use App\Models\StockTransfer;
 use App\Models\User;
+use App\View\Composers\MenuComposer;
 use Database\Seeders\AromaSeeder;
 use Database\Seeders\PaymentMethodSeeder;
 use Database\Seeders\PerfumeCatalogSeeder;
@@ -295,7 +296,7 @@ class PosWorkflowTest extends TestCase
             ->assertRedirect('/admin/transfers');
         $this->assertDatabaseCount('stock_transfers', 0);
 
-        $routes = collect(app(\App\View\Composers\MenuComposer::class)->getMenus())
+        $routes = collect(app(MenuComposer::class)->getMenus())
             ->flatMap(fn ($m) => $m->is_submenu ? $m->links->pluck('route') : [$m->route]);
         $this->assertNotContains('admin.transfers.index', $routes);
     }

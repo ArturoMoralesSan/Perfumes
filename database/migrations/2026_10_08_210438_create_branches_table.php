@@ -24,7 +24,7 @@ return new class extends Migration
 
             $table->string('phone', 30)->nullable();
             $table->time('opening_time')->nullable();
-            $table->time('closing_time')->nullable();            
+            $table->time('closing_time')->nullable();
             $table->boolean('is_active')->default(true);
 
             $table->timestamps();

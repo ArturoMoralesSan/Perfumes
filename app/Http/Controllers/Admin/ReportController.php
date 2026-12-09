@@ -63,7 +63,7 @@ class ReportController extends Controller
                 'aromas.id', 'aromas.code', 'aromas.name', 'aromas.gender',
                 DB::raw("SUM(CASE WHEN products.unit = 'g' THEN 0 ELSE sale_items.quantity END) AS units"),
                 DB::raw("SUM(CASE WHEN products.unit = 'g' THEN sale_items.quantity ELSE 0 END) AS grams"),
-                DB::raw("SUM(CASE WHEN sale_items.is_concentrated THEN sale_items.quantity ELSE 0 END) AS concentrated"),
+                DB::raw('SUM(CASE WHEN sale_items.is_concentrated THEN sale_items.quantity ELSE 0 END) AS concentrated'),
                 DB::raw('SUM(sale_items.subtotal) AS total'),
             )
             ->groupBy('aromas.id', 'aromas.code', 'aromas.name', 'aromas.gender')

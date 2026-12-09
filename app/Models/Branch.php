@@ -94,26 +94,26 @@ class Branch extends Model
     public function getDirectionsUrlAttribute(): string
     {
         $destination = $this->hasCoordinates()
-            ? $this->latitude . ',' . $this->longitude
+            ? $this->latitude.','.$this->longitude
             : $this->full_address;
 
         return 'https://www.google.com/maps/dir/?api=1&destination='
-            . rawurlencode($destination);
+            .rawurlencode($destination);
     }
 
     public function getFullAddressAttribute(): string
     {
         $parts = [
             $this->street,
-            'No. ' . $this->exterior_number,
+            'No. '.$this->exterior_number,
         ];
 
         if ($this->interior_number) {
-            $parts[] = 'Interior ' . $this->interior_number;
+            $parts[] = 'Interior '.$this->interior_number;
         }
 
         $parts[] = $this->neighborhood;
-        $parts[] = 'C.P. ' . $this->postal_code;
+        $parts[] = 'C.P. '.$this->postal_code;
         $parts[] = $this->city;
         $parts[] = $this->state;
 

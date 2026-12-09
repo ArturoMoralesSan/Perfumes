@@ -49,14 +49,14 @@ class DeliveryAddress extends Model
         $parts = [
             $this->street,
             $this->exterior_number
-                ? 'No. ' . $this->exterior_number
+                ? 'No. '.$this->exterior_number
                 : null,
             $this->interior_number
-                ? 'Interior ' . $this->interior_number
+                ? 'Interior '.$this->interior_number
                 : null,
             $this->neighborhood,
             $this->postal_code
-                ? 'C.P. ' . $this->postal_code
+                ? 'C.P. '.$this->postal_code
                 : null,
             $this->city,
             $this->state,

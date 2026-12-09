@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class BranchController extends Controller
@@ -44,7 +45,7 @@ class BranchController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'code' => ['nullable', 'string', 'max:10', 'alpha_dash', \Illuminate\Validation\Rule::unique('branches', 'code')],
+            'code' => ['nullable', 'string', 'max:10', 'alpha_dash', Rule::unique('branches', 'code')],
             'street' => ['required', 'string', 'max:255'],
             'exterior_number' => ['required', 'string', 'max:50'],
             'interior_number' => ['nullable', 'string', 'max:50'],
@@ -105,7 +106,7 @@ class BranchController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'code' => ['nullable', 'string', 'max:10', 'alpha_dash', \Illuminate\Validation\Rule::unique('branches', 'code')->ignore($branch->id)],
+            'code' => ['nullable', 'string', 'max:10', 'alpha_dash', Rule::unique('branches', 'code')->ignore($branch->id)],
             'street' => ['required', 'string', 'max:255'],
             'exterior_number' => ['required', 'string', 'max:50'],
             'interior_number' => ['nullable', 'string', 'max:50'],
@@ -168,7 +169,7 @@ class BranchController extends Controller
                 ->when($ignoreId, fn ($query) => $query->where('id', '!=', $ignoreId))
                 ->exists()
         ) {
-            $slug = $baseSlug . '-' . $counter;
+            $slug = $baseSlug.'-'.$counter;
             $counter++;
         }
 
