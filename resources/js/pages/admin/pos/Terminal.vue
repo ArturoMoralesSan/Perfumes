@@ -930,7 +930,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
     height: 44px;
     padding: 0 14px 0 40px;
     border: 1px solid var(--sc-page-border);
-    border-radius: 12px;
+    border-radius: 10px;
     background: #fff;
     font-size: 14px;
 }
@@ -1046,7 +1046,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
     min-width: 22px;
     height: 22px;
     padding: 0 6px;
-    border-radius: 11px;
+    border-radius: 999px;
     background: var(--sc-page-blue);
     color: #fff;
     font-size: 11px;
@@ -1063,7 +1063,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
     display: flex;
     flex-direction: column;
     border: 1px solid var(--sc-page-border);
-    border-radius: 14px;
+    border-radius: 12px;
     background: #fff;
     box-shadow: 0 6px 24px rgba(23, 43, 77, 0.06);
     overflow: hidden;
@@ -1255,6 +1255,17 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
     font-weight: 600;
 }
 
+.pos-cash {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 4px;
+    padding: 12px;
+    border: 1px solid var(--sc-page-border-soft);
+    border-radius: 10px;
+    background: #fafcfd;
+}
+
 .pos-quick {
     display: flex;
     flex-wrap: wrap;
@@ -1262,11 +1273,17 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
 }
 
 .pos-quick button {
-    padding: 5px 9px;
+    padding: 6px 10px;
     border: 1px solid var(--sc-page-border);
-    border-radius: 7px;
+    border-radius: 8px;
+    background: #fff;
     font-size: 11px;
     font-weight: 600;
+}
+
+.pos-quick button:hover {
+    border-color: var(--sc-page-blue);
+    color: var(--sc-page-blue-dark);
 }
 
 .pos-change {
@@ -1292,7 +1309,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
 .pos-pay {
     margin: 0 14px 14px;
     height: 50px;
-    border-radius: 12px;
+    border-radius: 10px;
     background: var(--sc-page-green);
     color: #fff;
     font-size: 16px;
@@ -1308,7 +1325,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
     align-self: flex-start;
     margin: 2px 0;
     padding: 1px 6px;
-    border-radius: 5px;
+    border-radius: 6px;
     background: #f1eefb;
     color: var(--sc-page-purple);
     font-size: 10px;
@@ -1326,6 +1343,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
     font-size: 10px;
     font-weight: 700;
     cursor: pointer;
+    border-radius: 6px;
 }
 
 .pos-conc.on {
@@ -1352,6 +1370,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
     font-size: 13px;
     font-weight: 700;
     cursor: pointer;
+    border-radius: 10px;
 }
 
 .conc-choice button small {
@@ -1369,7 +1388,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
 .pos-kind {
     margin-left: 4px;
     padding: 0 5px;
-    border-radius: 4px;
+    border-radius: 6px;
     background: #f1eefb;
     color: var(--sc-page-purple);
     font-size: 9px;

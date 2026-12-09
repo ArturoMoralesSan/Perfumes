@@ -131,7 +131,7 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
     <div v-if="summary" ref="root" class="relative">
         <button
             type="button"
-            class="relative flex h-9 w-9 items-center justify-center rounded-md hover:bg-sidebar-accent"
+            class="relative flex h-9 w-9 items-center justify-center rounded-[10px] hover:bg-sidebar-accent"
             :aria-label="`Notificaciones (${unread} sin leer)`"
             @click="open = !open"
         >
@@ -146,7 +146,7 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 
         <div
             v-if="open"
-            class="absolute right-0 z-50 mt-2 w-[380px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg"
+            class="absolute right-0 z-50 mt-2 w-[380px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-[12px] border bg-popover text-popover-foreground shadow-lg"
         >
             <div class="flex items-center justify-between border-b px-4 py-3">
                 <span class="font-semibold">Notificaciones</span>
@@ -176,10 +176,10 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
                         </button>
 
                         <div v-if="canReview(n)" class="mt-2 flex gap-2">
-                            <button type="button" class="rounded bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-700" @click="review(n, 'approve')">
+                            <button type="button" class="rounded-[8px] bg-emerald-600 px-3 py-1 text-xs font-medium text-white hover:bg-emerald-700" @click="review(n, 'approve')">
                                 Aprobar
                             </button>
-                            <button type="button" class="rounded bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700" @click="review(n, 'reject')">
+                            <button type="button" class="rounded-[8px] bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700" @click="review(n, 'reject')">
                                 Rechazar
                             </button>
                         </div>
