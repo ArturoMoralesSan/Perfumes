@@ -2,11 +2,15 @@
 
 namespace App\Services;
 
+use App\Models\Branch;
 use App\Models\BranchStock;
 use App\Models\InventoryMovement;
 use App\Models\Product;
+use App\Notifications\LowStockNotification;
+use App\Support\Notify;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use RuntimeException;
 
 /**
@@ -48,6 +52,10 @@ class InventoryService
 
         $stock->update(['stock' => $after]);
 
+        if ($quantity < 0) {
+            $this->notifyIfLow($branchId, $productId, $before, $after, $type);
+        }
+
         return InventoryMovement::create([
             'branch_id' => $branchId,
             'product_id' => $productId,
@@ -75,6 +83,40 @@ class InventoryService
         }
 
         return $this->move($branchId, $productId, $diff, 'ajuste', null, $notes, null, true);
+    }
+
+    /**
+     * Avisa cuando la existencia cruza el mínimo (o se agota) por una salida.
+     * Solo al cruzar: no se repite con cada venta mientras siga baja.
+     */
+    private function notifyIfLow(int $branchId, int $productId, int $before, int $after, string $type): void
+    {
+        $product = Product::withTrashed()->find($productId, ['id', 'code', 'name', 'min_stock']);
+        $min = (int) ($product?->min_stock ?? 0);
+
+        $crossedMin = $min > 0 && $before > $min && $after <= $min;
+        $ranOut = $before > 0 && $after <= 0;
+
+        if (! $product || ! ($crossedMin || $ranOut)) {
+            return;
+        }
+
+        $cause = match ($type) {
+            'venta' => 'Venta',
+            'merma' => 'Merma',
+            'ajuste' => 'Ajuste de inventario',
+            'traspaso_salida' => 'Traspaso a otra sucursal',
+            default => ucfirst(str_replace('_', ' ', $type)),
+        };
+
+        $branchName = (string) Branch::query()->whereKey($branchId)->value('name');
+
+        DB::afterCommit(function () use ($branchId, $branchName, $product, $after, $min, $cause) {
+            Notification::send(
+                Notify::inventoryManagers($branchId),
+                new LowStockNotification($branchId, $branchName, $product->id, $product->name, $product->code, $after, $min, $cause),
+            );
+        });
     }
 
     public function currentStock(int $branchId, int $productId): int

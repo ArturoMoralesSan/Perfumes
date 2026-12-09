@@ -8,6 +8,7 @@ use App\Models\BranchStock;
 use App\Models\Product;
 use App\Models\StockTransfer;
 use App\Services\InventoryService;
+use App\Services\TransferNotifier;
 use App\Support\BranchAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -128,6 +129,8 @@ class StockTransferController extends Controller
             return $transfer;
         });
 
+        app(TransferNotifier::class)->requested($transfer);
+
         Inertia::flash('toast', ['type' => 'success', 'message' => "Traspaso {$transfer->folio} solicitado. Queda pendiente de aprobación."]);
 
         return redirect()->route('admin.transfers.show', $transfer);
@@ -186,6 +189,8 @@ class StockTransferController extends Controller
                     'reviewed_at' => now(),
                     'review_notes' => $notes,
                 ]);
+
+                DB::afterCommit(fn () => app(TransferNotifier::class)->reviewed($transfer));
             });
         } catch (RuntimeException $e) {
             Inertia::flash('toast', ['type' => 'error', 'message' => $e->getMessage()]);
@@ -227,6 +232,8 @@ class StockTransferController extends Controller
             'reviewed_at' => now(),
             'review_notes' => $notes,
         ]);
+
+        app(TransferNotifier::class)->reviewed($transfer);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 

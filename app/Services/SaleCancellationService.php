@@ -3,7 +3,11 @@
 namespace App\Services;
 
 use App\Models\SaleCancellationRequest;
+use App\Notifications\CancellationRequestedNotification;
+use App\Notifications\CancellationReviewedNotification;
+use App\Support\Notify;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use RuntimeException;
 
 class SaleCancellationService
@@ -56,6 +60,8 @@ class SaleCancellationService
                 'reviewed_at' => now(),
                 'review_notes' => $notes,
             ]);
+
+            DB::afterCommit(fn () => $this->notifyReviewed($request));
         });
     }
 
@@ -71,5 +77,33 @@ class SaleCancellationService
             'reviewed_at' => now(),
             'review_notes' => $notes,
         ]);
+
+        $this->notifyReviewed($request);
+    }
+
+    /**
+     * Avisa a quienes aprueban que hay una solicitud pendiente.
+     */
+    public function notifyRequested(SaleCancellationRequest $request): void
+    {
+        Notification::send(Notify::approvers(), new CancellationRequestedNotification($request));
+    }
+
+    /**
+     * Marca como leídos los avisos de la solicitud (ya fue atendida) y responde a quien la pidió.
+     */
+    private function notifyReviewed(SaleCancellationRequest $request): void
+    {
+        DB::table('notifications')
+            ->where('type', 'cancellation_requested')
+            ->where('data->request_id', $request->id)
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
+
+        $requester = $request->requester;
+
+        if ($requester && $requester->id !== $request->reviewed_by) {
+            $requester->notify(new CancellationReviewedNotification($request));
+        }
     }
 }

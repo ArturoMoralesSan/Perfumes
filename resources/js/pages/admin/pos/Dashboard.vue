@@ -53,7 +53,7 @@ const changeBranch = (e: Event) => {
         <div v-if="!hasBranch" class="alert alert-warn">Tu usuario no tiene sucursal asignada. Pide al administrador que te asigne una.</div>
 
         <div v-if="pending.cancellations || pending.transfers" class="kpi-grid">
-            <Link v-if="pending.cancellations" :href="admin.cancellations.index().url" class="alert alert-warn" style="display: flex; gap: 8px; align-items: center; margin: 0">
+            <Link v-if="pending.cancellations" :href="admin.cancellations.index({ query: { status: 'pending' } }).url" class="alert alert-warn" style="display: flex; gap: 8px; align-items: center; margin: 0">
                 <Ban :size="16" /> <strong>{{ pending.cancellations }}</strong> solicitud(es) de cancelación pendientes
             </Link>
             <Link v-if="pending.transfers" :href="admin.transfers.index({ query: { status: 'pending' } }).url" class="alert alert-warn" style="display: flex; gap: 8px; align-items: center; margin: 0">

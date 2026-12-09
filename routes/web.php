@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\BranchController;
 use App\Http\Controllers\Admin\CancellationRequestController;
 use App\Http\Controllers\Admin\CashClosingController;
 use App\Http\Controllers\Admin\InventoryController;
+use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PaymentMethodController;
 use App\Http\Controllers\Admin\PermissionController;
 use App\Http\Controllers\Admin\PointTerminalController;
@@ -99,6 +100,17 @@ Route::middleware(['auth', 'verified'])
         Route::post('sales/{sale}/cancellation', [SaleController::class, 'requestCancellation'])
             ->name('sales.cancellation')
             ->middleware('permission:sales.cancel-request');
+
+        /*
+        | Notificaciones
+        */
+        Route::post('notifications/read-all', [NotificationController::class, 'readAll'])
+            ->name('notifications.read-all')
+            ->middleware('permission:dashboard.view');
+
+        Route::post('notifications/{id}/read', [NotificationController::class, 'read'])
+            ->name('notifications.read')
+            ->middleware('permission:dashboard.view');
 
         /*
         | Cancelaciones (solicitudes y aprobación)

@@ -154,6 +154,8 @@ class SaleController extends Controller
 
                 if ($user->can('cancellations.approve')) {
                     $service->approve($cancellation, $user->id, 'Aprobada directamente por quien la solicitó.');
+                } else {
+                    DB::afterCommit(fn () => $service->notifyRequested($cancellation));
                 }
             });
         } catch (RuntimeException $e) {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Controllers\Admin\NotificationController;
 use App\View\Composers\MenuComposer;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -40,6 +41,8 @@ class HandleInertiaRequests extends Middleware
                 || $request->cookie('sidebar_state') === 'true',
 
             'menus' => fn () => app(MenuComposer::class)->getMenus(),
+
+            'notifications' => fn () => $user ? NotificationController::summary($user) : null,
         ];
     }
 }

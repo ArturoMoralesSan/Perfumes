@@ -21,7 +21,7 @@ class CancellationRequestController extends Controller
     {
         $user = $request->user();
         $branchId = BranchAccess::filterId($request);
-        $status = $request->input('status', 'pending');
+        $status = $request->input('status', 'all');
 
         $requests = SaleCancellationRequest::query()
             ->tap(fn ($q) => BranchAccess::scope($q, $branchId))
@@ -33,6 +33,7 @@ class CancellationRequestController extends Controller
                 'requester:id,name',
                 'reviewer:id,name',
             ])
+            ->orderByRaw("status = 'pending' desc")
             ->latest()
             ->paginate(20)
             ->withQueryString();
