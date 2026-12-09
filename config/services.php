@@ -34,12 +34,5 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
-    // Terminal física Mercado Pago Point (Orders API, modo PDV). No hay pagos en línea.
-    'mercadopago_point' => [
-        'access_token' => env('MERCADOPAGO_POINT_ACCESS_TOKEN'),
-        'webhook_secret' => env('MERCADOPAGO_POINT_WEBHOOK_SECRET'),
-        'expiration' => env('MERCADOPAGO_POINT_EXPIRATION', 'PT5M'),
-        'print_on_terminal' => env('MERCADOPAGO_POINT_PRINT', 'no_ticket'),
-    ],
 
 ];

@@ -8,7 +8,6 @@ use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PaymentMethodController;
 use App\Http\Controllers\Admin\PermissionController;
-use App\Http\Controllers\Admin\PointTerminalController;
 use App\Http\Controllers\Admin\PosController;
 use App\Http\Controllers\Admin\PosDashboardController;
 use App\Http\Controllers\Admin\ProductController;
@@ -26,11 +25,6 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::get('/', fn () => redirect()->route('admin.dashboard'))->name('home');
-
-// Avisos de Mercado Pago sobre cobros en la terminal Point (sin sesión; se valida la firma).
-Route::post('mercadopago/point/webhook', [PointTerminalController::class, 'webhook'])
-    ->name('mercadopago.point.webhook')
-    ->middleware('throttle:120,1');
 
 Route::middleware(['auth', 'verified'])
     ->prefix('admin')
@@ -54,33 +48,6 @@ Route::middleware(['auth', 'verified'])
         Route::post('pos', [PosController::class, 'store'])
             ->name('pos.store')
             ->middleware('permission:sales.create');
-
-        /*
-        | Terminal Mercado Pago Point
-        */
-        Route::post('pos/terminal/charge', [PointTerminalController::class, 'charge'])
-            ->name('pos.terminal.charge')
-            ->middleware('permission:sales.create');
-
-        Route::get('pos/terminal/{payment}', [PointTerminalController::class, 'status'])
-            ->name('pos.terminal.status')
-            ->middleware('permission:sales.create');
-
-        Route::post('pos/terminal/{payment}/cancel', [PointTerminalController::class, 'cancel'])
-            ->name('pos.terminal.cancel')
-            ->middleware('permission:sales.create');
-
-        Route::get('terminal', [PointTerminalController::class, 'settings'])
-            ->name('terminal.settings')
-            ->middleware('permission:terminal.settings');
-
-        Route::put('terminal/branches/{branch}', [PointTerminalController::class, 'updateBranch'])
-            ->name('terminal.branch')
-            ->middleware('permission:terminal.settings');
-
-        Route::post('terminal/pdv-mode', [PointTerminalController::class, 'pdvMode'])
-            ->name('terminal.pdv')
-            ->middleware('permission:terminal.settings');
 
         /*
         | Ventas

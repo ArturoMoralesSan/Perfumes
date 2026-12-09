@@ -97,8 +97,8 @@ const destroy = async (p: any) => {
                             </td>
                             <td class="num">
                                 <span v-if="Number(p.price) > 0">{{ money(p.price) }}</span>
-                                <div v-if="p.is_refillable && Number(p.concentrated_price) > 0" class="muted">Concentrado {{ money(p.concentrated_price) }}</div>
                                 <span v-else class="badge badge-red">Sin precio</span>
+                                <div v-if="p.is_refillable && Number(p.concentrated_price) > 0" class="muted">Concentrado {{ money(p.concentrated_price) }}</div>
                             </td>
                             <td class="num">{{ p.min_stock }}</td>
                             <td class="num">{{ num(p.total_stock ?? 0) }}</td>

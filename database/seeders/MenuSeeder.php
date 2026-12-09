@@ -43,7 +43,6 @@ class MenuSeeder extends Seeder
         $this->menu('Administración', 'Settings', 4, [
             ['Sucursales', 'Store', 'admin.branches.index', 'branches.view'],
             ['Formas de pago', 'CreditCard', 'admin.payment-methods.index', 'payment-methods.view'],
-            ['Terminal Mercado Pago', 'Smartphone', 'admin.terminal.settings', 'terminal.settings'],
             ['Usuarios', 'Users', 'admin.users.index', 'users.view'],
             ['Roles', 'Shield', 'admin.roles.index', 'roles.view'],
             ['Permisos', 'KeyRound', 'admin.permissions.index', 'permissions.view'],

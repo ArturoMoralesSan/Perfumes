@@ -102,7 +102,7 @@ class PosWorkflowTest extends TestCase
 
         $this->sell($this->vendedor, 2, [
             ['payment_method_id' => $this->method('cash'), 'amount' => 400],
-            ['payment_method_id' => $this->method('card'), 'amount' => 300],
+            ['payment_method_id' => $this->method('card'), 'amount' => 300, 'reference' => 'AUT123456'],
         ], 500)->assertRedirect()->assertSessionHasNoErrors();
 
         $sale = Sale::first();
@@ -113,6 +113,47 @@ class PosWorkflowTest extends TestCase
         $this->assertEquals(100, $sale->change_given);
         $this->assertSame(8, $this->stock($this->matriz, $this->carlos));
         $this->assertSame(2, InventoryMovement::count()); // entrada + venta
+    }
+
+    public function test_venta_combinando_las_tres_formas_de_pago(): void
+    {
+        $this->entry($this->matriz, 5);
+
+        $this->sell($this->vendedor, 3, [
+            ['payment_method_id' => $this->method('cash'), 'amount' => 300],
+            ['payment_method_id' => $this->method('card'), 'amount' => 500, 'reference' => 'AUT123456'],
+            ['payment_method_id' => $this->method('transfer'), 'amount' => 250],
+        ], 500)->assertRedirect()->assertSessionHasNoErrors();
+
+        $sale = Sale::with('payments')->first();
+        $this->assertEquals(1050, $sale->total);
+        $this->assertCount(3, $sale->payments);
+        $this->assertEquals(200, $sale->change_given);
+    }
+
+    public function test_tarjeta_requiere_referencia_del_voucher(): void
+    {
+        $this->entry($this->matriz, 5);
+
+        $this->sell($this->vendedor, 1, [['payment_method_id' => $this->method('card'), 'amount' => 350]])
+            ->assertSessionHasErrors();
+        $this->assertSame(0, Sale::count());
+
+        $this->sell($this->vendedor, 1, [['payment_method_id' => $this->method('card'), 'amount' => 350, 'reference' => ' 004512 ']])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('004512', Sale::first()->payments()->first()->reference);
+    }
+
+    public function test_no_se_repite_la_misma_forma_de_pago(): void
+    {
+        $this->entry($this->matriz, 5);
+
+        $this->sell($this->vendedor, 1, [
+            ['payment_method_id' => $this->method('cash'), 'amount' => 200],
+            ['payment_method_id' => $this->method('cash'), 'amount' => 150],
+        ], 350)->assertSessionHasErrors('payments.1.payment_method_id');
+
+        $this->assertSame(0, Sale::count());
     }
 
     public function test_venta_con_aroma_y_gramos_extras(): void
@@ -175,7 +216,7 @@ class PosWorkflowTest extends TestCase
         ]);
         $this->actingAs($this->vendedor)->post('/admin/pos', [
             'items' => [['product_id' => $crema->id, 'aroma_id' => $eros->id, 'quantity' => 1]],
-            'payments' => [['payment_method_id' => $this->method('card'), 'amount' => 120]],
+            'payments' => [['payment_method_id' => $this->method('card'), 'amount' => 120, 'reference' => 'AUT123456']],
         ])->assertSessionHasNoErrors();
         $this->assertNull(Sale::latest('id')->first()->items()->first()->aroma_id);
         $this->assertSame(2, $sale->items->where('aroma_id', $eros->id)->count());
@@ -305,7 +346,7 @@ class PosWorkflowTest extends TestCase
     {
         $this->entry($this->matriz, 10);
         $this->sell($this->vendedor, 1, [['payment_method_id' => $this->method('cash'), 'amount' => 350]]);
-        $this->sell($this->vendedor, 1, [['payment_method_id' => $this->method('card'), 'amount' => 350]]);
+        $this->sell($this->vendedor, 1, [['payment_method_id' => $this->method('card'), 'amount' => 350, 'reference' => 'AUT123456']]);
         $this->sell($this->vendedor, 2, [
             ['payment_method_id' => $this->method('transfer'), 'amount' => 500],
             ['payment_method_id' => $this->method('cash'), 'amount' => 200],

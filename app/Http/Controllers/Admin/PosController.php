@@ -8,7 +8,6 @@ use App\Models\Branch;
 use App\Models\BranchStock;
 use App\Models\CashClosing;
 use App\Models\PaymentMethod;
-use App\Models\PointPayment;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
@@ -71,8 +70,6 @@ class PosController extends Controller
             'canDiscount' => $user->can('sales.discount'),
             'closedToday' => $closedToday,
             'currentUserId' => $user->id,
-            // Terminal Mercado Pago Point de la sucursal (solo si está activada)
-            'pointTerminal' => (bool) $branch?->pointTerminalReady(),
         ]);
     }
 
@@ -93,13 +90,13 @@ class PosController extends Controller
             'items.*.concentrated' => ['nullable', 'boolean'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'payments' => ['required', 'array', 'min:1'],
-            'payments.*.payment_method_id' => ['required', 'integer', 'exists:payment_methods,id'],
+            'payments.*.payment_method_id' => ['required', 'integer', 'distinct', 'exists:payment_methods,id'],
             'payments.*.amount' => ['required', 'numeric', 'min:0.01'],
             'payments.*.reference' => ['nullable', 'string', 'max:255'],
-            'payments.*.point_payment_id' => ['nullable', 'integer', 'distinct', 'exists:point_payments,id'],
         ], [
             'items.required' => 'Agrega al menos un producto.',
             'payments.required' => 'Agrega al menos una forma de pago.',
+            'payments.*.payment_method_id.distinct' => 'Cada forma de pago solo puede usarse una vez por venta.',
         ]);
 
         $branchId = BranchAccess::operatingId($request, $validated['branch_id'] ?? null);
@@ -185,29 +182,17 @@ class PosController extends Controller
 
                 $paid = 0.0;
                 $cashAmount = 0.0;
-                $pointPayments = [];
 
-                foreach ($validated['payments'] as $i => $payment) {
+                foreach ($validated['payments'] as $payment) {
                     $method = $methods->get($payment['payment_method_id']);
 
                     if (! $method) {
                         throw new RuntimeException('Una de las formas de pago no está disponible.');
                     }
 
-                    // Cobro hecho en la terminal Mercado Pago: debe estar aprobado, ser de esta
-                    // sucursal, no estar usado en otra venta y coincidir con el importe.
-                    if (! empty($payment['point_payment_id'])) {
-                        $point = PointPayment::query()->lockForUpdate()->find($payment['point_payment_id']);
-
-                        if (! $point || ! $point->isApproved() || $point->sale_id || $point->branch_id !== $branchId) {
-                            throw new RuntimeException('El cobro de la terminal no está aprobado o ya se usó en otra venta.');
-                        }
-
-                        if ($method->code !== 'card' || abs((float) $point->amount - (float) $payment['amount']) > 0.009) {
-                            throw new RuntimeException('El importe cobrado en la terminal ($'.number_format((float) $point->amount, 2).') no coincide con el pago con tarjeta.');
-                        }
-
-                        $pointPayments[$i] = $point;
+                    // Tarjeta: se cobra en la terminal bancaria y se captura la referencia del voucher.
+                    if ($method->code === 'card' && blank($payment['reference'] ?? null)) {
+                        throw new RuntimeException('Escribe la referencia del voucher de la terminal para el pago con tarjeta.');
                     }
 
                     $paid += (float) $payment['amount'];
@@ -269,16 +254,12 @@ class PosController extends Controller
                     $inventory->move($branchId, $product->id, -$qty, 'venta', $sale, "Venta {$sale->folio}", $user->id);
                 }
 
-                foreach ($validated['payments'] as $i => $payment) {
-                    $point = $pointPayments[$i] ?? null;
-
+                foreach ($validated['payments'] as $payment) {
                     $sale->payments()->create([
                         'payment_method_id' => $payment['payment_method_id'],
                         'amount' => $payment['amount'],
-                        'reference' => $point ? 'Mercado Pago '.($point->payment_id ?: $point->order_id) : ($payment['reference'] ?? null),
+                        'reference' => filled($payment['reference'] ?? null) ? trim($payment['reference']) : null,
                     ]);
-
-                    $point?->update(['sale_id' => $sale->id]);
                 }
 
                 return $sale;

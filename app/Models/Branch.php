@@ -28,8 +28,6 @@ class Branch extends Model
         'opening_time',
         'closing_time',
         'is_active',
-        'mp_terminal_id',
-        'mp_terminal_enabled',
     ];
 
     protected $appends = [
@@ -39,14 +37,6 @@ class Branch extends Model
     /**
      * Los traspasos solo tienen sentido con al menos dos sucursales activas.
      */
-    /** La sucursal cobra con terminal Mercado Pago Point. */
-    public function pointTerminalReady(): bool
-    {
-        return $this->mp_terminal_enabled
-            && filled($this->mp_terminal_id)
-            && filled(config('services.mercadopago_point.access_token'));
-    }
-
     public static function transfersEnabled(): bool
     {
         return static::query()->where('is_active', true)->count() > 1;
@@ -56,7 +46,6 @@ class Branch extends Model
     {
         return [
             'is_active' => 'boolean',
-            'mp_terminal_enabled' => 'boolean',
             'latitude' => 'float',
             'longitude' => 'float',
         ];

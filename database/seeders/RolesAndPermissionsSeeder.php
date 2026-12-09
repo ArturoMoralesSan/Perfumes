@@ -51,7 +51,6 @@ class RolesAndPermissionsSeeder extends Seeder
             'branches.view', 'branches.create', 'branches.edit',
             'branches.all',          // ver y operar todas las sucursales
             'payment-methods.view', 'payment-methods.create', 'payment-methods.edit', 'payment-methods.delete',
-            'terminal.settings',     // configurar la terminal Mercado Pago Point
 
             // Seguridad
             'users.view', 'users.create', 'users.edit', 'users.delete',

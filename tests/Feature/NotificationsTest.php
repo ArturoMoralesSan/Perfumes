@@ -84,7 +84,7 @@ class NotificationsTest extends TestCase
 
         $this->sell(2); // 2 -> 0: agotado
         $this->assertSame(2, $this->super->notifications()->count());
-        $this->assertSame('Producto agotado', $this->super->notifications()->latest()->first()->data['title']);
+        $this->assertSame(1, $this->super->notifications()->where('data->title', 'Producto agotado')->count());
     }
 
     public function test_solicitud_de_cancelacion_notifica_y_superadmin_aprueba(): void

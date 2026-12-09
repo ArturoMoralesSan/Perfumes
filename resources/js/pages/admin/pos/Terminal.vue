@@ -1,17 +1,7 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import {
-    Banknote,
-    CreditCard,
-    Landmark,
-    Minus,
-    Plus,
-    Search,
-    ShoppingCart,
-    Trash2,
-    Wallet,
-} from 'lucide-vue-next';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { Banknote, Check, CreditCard, Landmark, Minus, Plus, Search, ShoppingCart, Trash2, Wallet } from 'lucide-vue-next';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 import { money } from '@/lib/pos';
 import admin from '@/routes/admin';
@@ -49,23 +39,11 @@ interface CartLine {
     quantity: number;
 }
 
-interface PointState {
-    id: number;
-    amount: number;
-    status: string;
-    status_detail: string | null;
-    label: string;
-    final: boolean;
-    approved: boolean;
-    reference: string | null;
-}
-
 interface PaymentLine {
     payment_method_id: number;
     amount: number;
+    /** Referencia del voucher (tarjeta) o folio de la transferencia. */
     reference: string;
-    /** Cobro en la terminal Mercado Pago (si se usó). */
-    point?: PointState | null;
 }
 
 const props = defineProps<{
@@ -79,7 +57,6 @@ const props = defineProps<{
     canDiscount: boolean;
     closedToday: boolean;
     currentUserId: number;
-    pointTerminal: boolean;
 }>();
 
 defineOptions({
@@ -336,32 +313,59 @@ const cashId = computed(() => props.paymentMethods.find((m) => m.code === 'cash'
 
 const payments = ref<PaymentLine[]>([]);
 const cashReceived = ref<number | null>(null);
-const split = ref(false);
+const isSelected = (method: PaymentMethod): boolean => payments.value.some((p) => p.payment_method_id === method.id);
 
-const selectSingle = (method: PaymentMethod): void => {
-    split.value = false;
-    payments.value = [{ payment_method_id: method.id, amount: total.value, reference: '' }];
-    cashReceived.value = null;
-};
+/**
+ * Formas de pago como interruptores: se pueden combinar todas (efectivo, tarjeta, transferencia).
+ * La primera toma el total; cada una que se agrega toma lo que falta.
+ */
+const toggleMethod = (method: PaymentMethod): void => {
+    const index = payments.value.findIndex((p) => p.payment_method_id === method.id);
 
-const enableSplit = (): void => {
-    split.value = true;
-
-    if (payments.value.length === 0 && props.paymentMethods[0]) {
-        payments.value.push({ payment_method_id: props.paymentMethods[0].id, amount: total.value, reference: '' });
+    if (index >= 0) {
+        payments.value.splice(index, 1);
+        rebalance();
+    } else {
+        const rest = round(Math.max(total.value - paid.value, 0));
+        payments.value.push({ payment_method_id: method.id, amount: payments.value.length ? rest : total.value, reference: '' });
     }
 
-    payments.value.push({
-        payment_method_id: props.paymentMethods.find((m) => !payments.value.some((p) => p.payment_method_id === m.id))?.id ?? props.paymentMethods[0].id,
-        amount: 0,
-        reference: '',
-    });
+    if (cashAmount.value <= 0) {
+        cashReceived.value = null;
+    }
 };
 
-// Con un solo pago, su importe siempre sigue al total (salvo si ya se cobró en la terminal).
-watch(total, (value) => {
-    if (!split.value && payments.value.length === 1 && !payments.value[0].point) {
-        payments.value[0].amount = value;
+/** Ajusta una línea para que la suma cuadre con el total. */
+const rebalance = (except: PaymentLine | null = null): void => {
+    const target = [...payments.value].reverse().find((p) => p !== except);
+
+    if (!target) {
+        return;
+    }
+
+    const others = payments.value.filter((p) => p !== target).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    target.amount = round(Math.max(total.value - others, 0));
+};
+
+/** Al escribir un monto, la otra forma de pago toma el resto. */
+const onAmountInput = (p: PaymentLine): void => {
+    if (payments.value.length > 1) {
+        rebalance(p);
+    }
+};
+
+/** Llena esta línea con lo que falta por cubrir. */
+const fillRest = (p: PaymentLine): void => {
+    const others = payments.value.filter((x) => x !== p).reduce((sum, x) => sum + (Number(x.amount) || 0), 0);
+    p.amount = round(Math.max(total.value - others, 0));
+};
+
+// Si cambia el total, la última forma de pago absorbe la diferencia.
+watch(total, () => {
+    if (payments.value.length === 1) {
+        payments.value[0].amount = total.value;
+    } else if (payments.value.length > 1) {
+        rebalance();
     }
 });
 
@@ -391,107 +395,11 @@ const quickCash = computed(() => {
 
 const methodName = (id: number): string => props.paymentMethods.find((m) => m.id === id)?.name ?? '';
 
-/* ---------------- Terminal Mercado Pago Point ---------------- */
-
 const cardId = computed(() => props.paymentMethods.find((m) => m.code === 'card')?.id);
 const isCard = (p: PaymentLine): boolean => p.payment_method_id === cardId.value;
-const pointBusy = ref(false);
-const pointLocked = (p: PaymentLine): boolean => !!p.point && (p.point.approved || !p.point.final);
-const pointPending = computed(() => payments.value.some((p) => p.point && !p.point.final));
-const pointApproved = computed(() => payments.value.some((p) => p.point?.approved));
-const pointMismatch = computed(() => payments.value.some((p) => p.point?.approved && Math.abs(p.point.amount - Number(p.amount)) >= 0.01));
-let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
-const xsrf = (): string => decodeURIComponent(document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? '');
-
-const pointFetch = async (url: string, method = 'GET', body?: unknown): Promise<PointState> => {
-    const res = await fetch(url, {
-        method,
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': xsrf(), 'X-Requested-With': 'XMLHttpRequest' },
-        body: body ? JSON.stringify(body) : undefined,
-    });
-    const data = await res.json().catch(() => ({}));
-
-    if (!res.ok) {
-        throw new Error(data.message ?? 'No se pudo comunicar con la terminal.');
-    }
-
-    return data as PointState;
-};
-
-const pollPoint = (p: PaymentLine): void => {
-    if (pollTimer) {
-        clearTimeout(pollTimer);
-    }
-
-    pollTimer = setTimeout(async () => {
-        if (!p.point || p.point.final) {
-            return;
-        }
-
-        try {
-            p.point = await pointFetch(admin.pos.terminal.status(p.point.id).url);
-        } catch {
-            // se reintenta
-        }
-
-        if (p.point && !p.point.final) {
-            pollPoint(p);
-        } else if (p.point?.approved) {
-            p.reference = p.point.reference ?? '';
-
-            // Todo pagado: se registra la venta sola para no dejar cobros sin venta.
-            if (canSubmit.value) {
-                submit();
-            }
-        }
-    }, 2000);
-};
-
-const chargePoint = async (p: PaymentLine): Promise<void> => {
-    const amount = round(Number(p.amount) || 0);
-
-    if (amount < 1 || pointBusy.value) {
-        return;
-    }
-
-    pointBusy.value = true;
-    errorMsg.value = null;
-
-    try {
-        p.point = await pointFetch(admin.pos.terminal.charge().url, 'POST', { branch_id: props.branch?.id, amount });
-        pollPoint(p);
-    } catch (e) {
-        errorMsg.value = (e as Error).message;
-    } finally {
-        pointBusy.value = false;
-    }
-};
-
-const cancelPoint = async (p: PaymentLine): Promise<void> => {
-    if (!p.point) {
-        return;
-    }
-
-    try {
-        p.point = await pointFetch(admin.pos.terminal.cancel(p.point.id).url, 'POST');
-
-        if (!p.point.final) {
-            pollPoint(p);
-        }
-    } catch (e) {
-        errorMsg.value = (e as Error).message;
-    }
-};
-
-/** Quita un cobro fallido/cancelado para poder reintentar. */
-const resetPoint = (p: PaymentLine): void => {
-    p.point = null;
-    p.reference = '';
-};
-
-onBeforeUnmount(() => pollTimer && clearTimeout(pollTimer));
+/** La tarjeta se cobra en la terminal bancaria: falta la referencia del voucher. */
+const missingCardReference = computed(() => payments.value.some((p) => isCard(p) && Number(p.amount) > 0 && !p.reference.trim()));
 
 /* ---------------- Venta ---------------- */
 
@@ -508,10 +416,7 @@ const canSubmit = computed(
         payments.value.length > 0 &&
         Math.abs(remaining.value) < 0.01 &&
         !cashShort.value &&
-        !pointPending.value &&
-        !pointMismatch.value &&
-        // Con terminal activada, el pago con tarjeta se cobra en la terminal antes de registrar la venta.
-        (!props.pointTerminal || payments.value.every((p) => !isCard(p) || Number(p.amount) <= 0 || p.point?.approved)) &&
+        !missingCardReference.value &&
         !form.processing,
 );
 
@@ -533,8 +438,7 @@ const submit = (): void => {
             .map((p) => ({
                 payment_method_id: p.payment_method_id,
                 amount: Number(p.amount),
-                reference: p.reference,
-                point_payment_id: p.point?.approved ? p.point.id : null,
+                reference: p.reference.trim() || null,
             })),
     })).post(admin.pos.store().url, {
         preserveScroll: true,
@@ -549,23 +453,12 @@ const changeBranch = (event: Event): void => {
 };
 
 const clearSale = (): void => {
-    if (pointPending.value) {
-        errorMsg.value = 'Hay un cobro en la terminal en curso. Cancélalo antes de limpiar la venta.';
-
-        return;
-    }
-
-    if (pointApproved.value && !window.confirm('Ya se cobró con tarjeta en la terminal. Si limpias la venta, el cobro queda sin venta (aparece en Terminal Mercado Pago para revisarlo). ¿Continuar?')) {
-        return;
-    }
-
     cart.value = [];
     payments.value = [];
     discount.value = 0;
     cashReceived.value = null;
     customerName.value = '';
     notes.value = '';
-    split.value = false;
     errorMsg.value = null;
 };
 
@@ -735,65 +628,56 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                 <div class="pos-section">
                     <span class="pos-label">Forma de pago</span>
 
-                    <div v-if="!split" class="pos-methods">
+                    <div class="pos-methods">
                         <button
                             v-for="m in paymentMethods"
                             :key="m.id"
                             type="button"
-                            :disabled="pointBusy || payments.some(pointLocked)"
-                            :class="{ active: payments.length === 1 && payments[0].payment_method_id === m.id }"
-                            @click="selectSingle(m)"
+                                                        :class="{ active: isSelected(m) }"
+                            :aria-pressed="isSelected(m)"
+                            @click="toggleMethod(m)"
                         >
+                            <span v-if="isSelected(m) && payments.length > 1" class="pos-method-check"><Check :size="10" :stroke-width="3" /></span>
                             <component :is="methodIcon(m.code)" :size="16" />
                             {{ m.name }}
                         </button>
                     </div>
 
-                    <div v-else class="pos-split">
-                        <div v-for="(p, i) in payments" :key="i" class="pos-split-row">
-                            <select v-model="p.payment_method_id" class="admin-form-input" :disabled="pointLocked(p)">
-                                <option v-for="m in paymentMethods" :key="m.id" :value="m.id">{{ m.name }}</option>
-                            </select>
-                            <input v-model.number="p.amount" type="number" min="0" step="0.01" class="qty-input" :disabled="pointLocked(p)" />
-                            <button type="button" class="pos-line-del" :disabled="pointLocked(p)" @click="payments.splice(i, 1)">
-                                <Trash2 :size="14" />
-                            </button>
+                    <p class="pos-hint">
+                        {{ payments.length > 1 ? 'Pago combinado: reparte el total entre las formas elegidas.' : 'Toca otra forma de pago para combinarlas (ej. efectivo + tarjeta).' }}
+                    </p>
+
+                    <div v-if="payments.length > 1" class="pos-split">
+                        <div v-for="p in payments" :key="p.payment_method_id" class="pos-split-row">
+                            <span class="pos-split-name">
+                                <component :is="methodIcon(paymentMethods.find((m) => m.id === p.payment_method_id)?.code ?? '')" :size="14" />
+                                {{ methodName(p.payment_method_id) }}
+                            </span>
+                            <input
+                                v-model.number="p.amount"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                class="qty-input"
+                                @input="onAmountInput(p)"
+                            />
+                            <button type="button" class="pos-rest" :disabled="remaining <= 0" title="Llenar con lo que falta" @click="fillRest(p)">Resto</button>
                         </div>
                     </div>
 
-                    <button type="button" class="pos-link" :disabled="payments.some(pointLocked)" @click="enableSplit">
-                        + {{ split ? 'Agregar otra forma de pago' : 'Pago combinado (ej. efectivo + tarjeta)' }}
-                    </button>
-
                     <template v-for="(p, i) in payments.filter((x) => x.payment_method_id !== cashId)" :key="'ref' + i">
-                        <!-- Tarjeta con terminal Mercado Pago -->
-                        <div v-if="pointTerminal && isCard(p)" class="mp-box" :class="p.point ? (p.point.approved ? 'ok' : p.point.final ? 'bad' : 'wait') : ''">
-                            <template v-if="!p.point">
-                                <button type="button" class="mp-charge" :disabled="pointBusy || Number(p.amount) < 1" @click="chargePoint(p)">
-                                    <CreditCard :size="16" />
-                                    <span>{{ pointBusy ? 'Enviando…' : `Cobrar ${money(Number(p.amount) || 0)} en terminal` }}</span>
-                                </button>
-                            </template>
-                            <template v-else>
-                                <div class="mp-status">
-                                    <span class="mp-dot" />
-                                    <strong>{{ p.point.label }}</strong>
-                                    <span class="mp-amount">{{ money(p.point.amount) }}</span>
-                                </div>
-                                <p v-if="!p.point.final" class="mp-hint">Pide al cliente que pase, inserte o acerque su tarjeta en la terminal.</p>
-                                <p v-else-if="p.point.approved" class="mp-hint">Referencia {{ p.point.reference }}</p>
-                                <p v-if="pointMismatch && p.point.approved" class="mp-hint">El total cambió después de cobrar; ajusta la venta a {{ money(p.point.amount) }}.</p>
-                                <div class="mp-actions">
-                                    <button v-if="!p.point.final" type="button" class="admin-btn admin-btn-secondary btn-sm" @click="cancelPoint(p)">Cancelar cobro</button>
-                                    <button v-if="p.point.final && !p.point.approved" type="button" class="admin-btn admin-btn-secondary btn-sm" @click="resetPoint(p)">Intentar de nuevo</button>
-                                </div>
-                            </template>
-                        </div>
-
-                        <div v-else class="pos-field">
-                            <span>Referencia {{ methodName(p.payment_method_id) }} (opcional)</span>
-                            <input v-model="p.reference" type="text" class="admin-form-input" placeholder="Últimos 4 dígitos / folio" />
-                        </div>
+                        <label class="pos-field">
+                            <span v-if="isCard(p)">Referencia del voucher · {{ money(Number(p.amount) || 0) }} <b class="req">*</b></span>
+                            <span v-else>Referencia {{ methodName(p.payment_method_id) }} (opcional)</span>
+                            <input
+                                v-model="p.reference"
+                                type="text"
+                                maxlength="255"
+                                class="admin-form-input"
+                                :class="{ 'is-missing': isCard(p) && Number(p.amount) > 0 && !p.reference.trim() }"
+                                :placeholder="isCard(p) ? 'No. de autorización o últimos 4 dígitos' : 'Folio o clave de rastreo'"
+                            />
+                        </label>
                     </template>
 
                     <div v-if="cashAmount > 0" class="pos-cash">
@@ -808,6 +692,10 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                             <span>{{ cashShort ? 'Falta' : 'Cambio' }}</span>
                             <strong>{{ cashShort ? money(cashAmount - Number(cashReceived)) : money(change) }}</strong>
                         </div>
+                    </div>
+
+                    <div v-if="missingCardReference && Math.abs(remaining) < 0.01" class="alert alert-warn" style="margin: 8px 0 0">
+                        Escribe la referencia del voucher de la terminal para poder cobrar.
                     </div>
 
                     <div v-if="payments.length && Math.abs(remaining) >= 0.01" class="alert alert-warn" style="margin: 8px 0 0">
@@ -1236,9 +1124,69 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
     color: var(--sc-page-blue-dark);
 }
 
+.pos-split {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.pos-split-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--sc-page-text);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.pos-rest {
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid #dfe3e9;
+    border-radius: 8px;
+    background: #fff;
+    color: var(--sc-page-text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.pos-rest:hover:not(:disabled) {
+    border-color: #c4cbd6;
+    color: var(--navy);
+}
+
+.pos-rest:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.pos-hint {
+    margin: 0;
+    color: var(--sc-page-muted);
+    font-size: 11px;
+}
+
+.pos-methods button {
+    position: relative;
+}
+
+.pos-method-check {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: #006cff;
+    color: #fff;
+}
+
 .pos-split-row {
     display: grid;
-    grid-template-columns: 1fr 100px auto;
+    grid-template-columns: 1fr 110px auto;
     gap: 6px;
     align-items: center;
 }
@@ -1246,13 +1194,6 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
 .pos-split-row .admin-form-input {
     height: 32px;
     font-size: 12px;
-}
-
-.pos-link {
-    align-self: flex-start;
-    color: var(--sc-page-blue-dark);
-    font-size: 11px;
-    font-weight: 600;
 }
 
 .pos-cash {
@@ -1524,80 +1465,13 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
     margin-top: 10px;
 }
 
-.mp-box {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 10px 12px;
-    border: 1px solid var(--sc-page-border);
-    border-radius: 10px;
-    background: #f8fafc;
+.pos-field .req {
+    color: var(--sc-page-red);
 }
 
-.mp-box.wait { border-color: #c8e6f6; background: var(--sc-page-blue-light); }
-.mp-box.ok { border-color: #b7ead9; background: var(--sc-page-green-light); }
-.mp-box.bad { border-color: #f5c2c7; background: var(--sc-page-red-light); }
-
-.mp-charge {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    width: 100%;
-    height: 42px;
-    border-radius: 10px;
-    background: #009ee3;
-    color: #fff;
-    font-size: 13px;
-    font-weight: 700;
-}
-
-.mp-charge:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-.mp-status {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 13px;
-}
-
-.mp-amount {
-    margin-left: auto;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-}
-
-.mp-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--sc-page-muted);
-}
-
-.mp-box.wait .mp-dot { background: var(--sc-page-blue); animation: mp-pulse 1s infinite alternate; }
-.mp-box.ok .mp-dot { background: var(--sc-page-green); }
-.mp-box.bad .mp-dot { background: var(--sc-page-red); }
-
-@keyframes mp-pulse {
-    to { opacity: 0.3; }
-}
-
-.mp-hint {
-    margin: 0;
-    color: var(--sc-page-text-secondary);
-    font-size: 11px;
-}
-
-.mp-actions {
-    display: flex;
-    gap: 6px;
-}
-
-.mp-actions:empty {
-    display: none;
+.pos-field .admin-form-input.is-missing {
+    border-color: #f2b8be;
+    background: #fffafa;
 }
 
 @media (max-width: 1100px) {
@@ -1608,5 +1482,124 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
     .pos-cart {
         position: static;
     }
+}
+/* =========================================================
+   Capa visual del punto de venta (sobria)
+   ========================================================= */
+
+.pos-search input {
+    border-color: var(--card-border);
+    box-shadow: var(--card-shadow);
+}
+
+.pos-search input:focus {
+    border-color: #6ea6ff;
+    box-shadow: var(--ring-focus);
+}
+
+.pos-cats button {
+    border-color: #dfe3e9;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.pos-cats button:hover {
+    border-color: #c4cbd6;
+    color: var(--navy);
+}
+
+.pos-cats button.active {
+    border-color: var(--navy);
+    background: var(--navy);
+    color: #fff;
+}
+
+.pos-card {
+    border-color: var(--card-border);
+    box-shadow: var(--card-shadow);
+    transition: border-color 0.15s ease, box-shadow 0.2s ease;
+}
+
+.pos-card:hover {
+    border-color: #cdd5e1;
+    box-shadow: var(--card-shadow-hover);
+}
+
+.pos-card.selected {
+    border-color: #006cff;
+    background: #fff;
+    box-shadow: 0 0 0 1px #006cff, var(--card-shadow);
+}
+
+.pos-card-price {
+    color: var(--navy);
+    font-size: 15px;
+}
+
+.pos-card-qty {
+    background: #006cff;
+}
+
+.pos-cart {
+    border-color: var(--card-border);
+    box-shadow: var(--card-shadow-hover);
+}
+
+.pos-cart-head {
+    font-weight: 700;
+}
+
+.pos-totals {
+    background: #fafbfc;
+}
+
+.pos-total {
+    font-size: 22px;
+}
+
+.pos-methods button {
+    border-color: #dfe3e9;
+    background: #fff;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.pos-methods button:hover:not(:disabled) {
+    border-color: #c4cbd6;
+    color: var(--navy);
+}
+
+.pos-methods button.active {
+    border-color: #006cff;
+    background: #f3f8ff;
+    color: #0050c8;
+    box-shadow: 0 0 0 1px #006cff;
+}
+
+.pos-cash {
+    border-color: var(--card-border);
+    background: #fafbfc;
+}
+
+.pos-quick button:hover {
+    border-color: #c4cbd6;
+    color: var(--navy);
+}
+
+.pos-pay {
+    background: var(--sc-page-green);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+    transition: background-color 0.15s ease;
+}
+
+.pos-pay:hover:not(:disabled) {
+    background: #13a287;
+}
+
+.pos-pay:disabled {
+    background: #d5dbe3;
+    color: #fff;
+}
+
+.aroma-modal {
+    box-shadow: 0 20px 50px rgba(16, 24, 40, 0.18);
 }
 </style>
