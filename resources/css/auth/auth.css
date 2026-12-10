@@ -30,14 +30,44 @@
     justify-content: space-between;
     padding: 48px 56px;
     overflow: hidden;
+    padding-bottom: 0;
+    /* De azul marino arriba al azul del banner de sucursales abajo, para que la ilustración se funda */
     background:
-        radial-gradient(circle at 85% 10%, rgba(0, 108, 255, 0.35), transparent 45%),
-        linear-gradient(160deg, var(--pe-navy) 0%, var(--pe-navy-deep) 100%);
+        radial-gradient(circle at 85% 8%, rgba(0, 108, 255, 0.35), transparent 42%),
+        linear-gradient(180deg, var(--pe-navy) 0%, #0a3f8f 45%, #015db7 78%, #015db7 100%);
     color: #fff;
 }
 
-.auth-brand-flag {
+/* Textura diagonal muy tenue */
+.auth-brand::before {
+    content: '';
     position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0 2px, transparent 2px 22px);
+    pointer-events: none;
+}
+
+.auth-brand > * {
+    position: relative;
+    z-index: 1;
+}
+
+.auth-brand-art {
+    position: absolute !important;
+    right: 14px;
+    bottom: 0;
+    left: 0;
+    z-index: 0 !important;
+    width: calc(100% - 14px);
+    height: auto;
+    pointer-events: none;
+    /* El borde superior se desvanece para fundirse con el fondo del panel */
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 38%);
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 38%);
+}
+
+.auth-brand-flag {
+    position: absolute !important;
     top: 0;
     right: 0;
     display: flex;
@@ -55,62 +85,40 @@
 .auth-brand-flag span:nth-child(3) { background: var(--pe-red); }
 
 .auth-brand-body {
-    max-width: 420px;
-    margin: auto 0;
+    max-width: 440px;
+    margin: 0 0 auto;
+    padding-top: 6vh;
+    animation: auth-rise 0.7s ease-out both;
 }
 
 .auth-brand-logo {
-    width: 210px;
+    width: 230px;
     height: auto;
-    margin-bottom: 40px;
+    margin-bottom: 44px;
 }
 
 .auth-brand-title {
     margin: 0 0 14px;
     color: #fff;
     font-family: 'Fjalla One', 'Roboto', sans-serif;
-    font-size: 2.4rem;
+    font-size: 2.9rem;
     font-weight: 400;
-    line-height: 1.1;
+    line-height: 1.05;
     letter-spacing: 0.01em;
     text-transform: uppercase;
 }
 
 .auth-brand-text {
-    margin: 0 0 28px;
+    margin: 0;
     color: rgba(255, 255, 255, 0.78);
     font-size: 0.98rem;
     line-height: 1.6;
 }
 
-.auth-brand-list {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.auth-brand-list li {
-    position: relative;
-    padding-left: 22px;
-    color: rgba(255, 255, 255, 0.9);
-    font-size: 0.9rem;
-}
-
-.auth-brand-list li::before {
-    content: '';
-    position: absolute;
-    top: 7px;
-    left: 0;
-    width: 10px;
-    height: 10px;
-    background: var(--pe-blue);
-    box-shadow: 4px 4px 0 var(--pe-red);
-}
-
 .auth-brand-foot {
+    position: absolute !important;
+    top: 48px;
+    right: 56px;
     margin: 0;
     color: rgba(255, 255, 255, 0.5);
     font-size: 0.75rem;
@@ -123,6 +131,11 @@
     align-items: center;
     justify-content: center;
     padding: 40px 24px;
+    background:
+        radial-gradient(circle at 80% 0%, rgba(0, 108, 255, 0.08), transparent 45%),
+        radial-gradient(circle at 15% 100%, rgba(24, 41, 98, 0.06), transparent 45%),
+        radial-gradient(rgba(24, 41, 98, 0.07) 1px, transparent 1px) 0 0 / 22px 22px,
+        var(--pe-gray);
 }
 
 .auth-main-inner {
@@ -130,7 +143,8 @@
     flex-direction: column;
     gap: 24px;
     width: 100%;
-    max-width: 420px;
+    max-width: 430px;
+    animation: auth-rise 0.6s ease-out 0.1s both;
 }
 
 .auth-logo {
@@ -146,22 +160,43 @@
 .auth-card {
     gap: 0 !important;
     padding: 0 !important;
-    border: 1px solid var(--pe-border) !important;
-    border-top: 4px solid var(--pe-blue) !important;
-    border-radius: 0 !important;
+    overflow: hidden;
+    border: 1px solid rgba(221, 227, 236, 0.9) !important;
+    border-radius: 14px !important;
     background: #fff !important;
-    box-shadow: 0 18px 50px rgba(24, 41, 98, 0.12) !important;
+    box-shadow:
+        0 1px 2px rgba(24, 41, 98, 0.06),
+        0 24px 60px -12px rgba(24, 41, 98, 0.22) !important;
+}
+
+/* Franja azul · blanco · rojo arriba de la tarjeta */
+.auth-card::before {
+    content: '';
+    display: block;
+    height: 5px;
+    background: linear-gradient(90deg, var(--pe-blue) 0 60%, #fff 60% 70%, var(--pe-red) 70% 100%);
+}
+
+.auth-card-eyebrow {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--pe-blue);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
 }
 
 .auth-card-header {
-    padding: 30px 32px 6px !important;
+    padding: 34px 36px 6px !important;
     text-align: left;
 }
 
 .auth-card-title {
     color: var(--pe-navy) !important;
     font-family: 'Fjalla One', 'Roboto', sans-serif;
-    font-size: 1.6rem !important;
+    font-size: 2rem !important;
+    line-height: 1.1;
     font-weight: 400 !important;
     letter-spacing: 0.01em;
     text-transform: uppercase;
@@ -174,7 +209,7 @@
 }
 
 .auth-card-content {
-    padding: 20px 32px 30px !important;
+    padding: 22px 36px 32px !important;
 }
 
 .auth-card form {
@@ -190,10 +225,10 @@
 }
 
 .auth-card input:not([type="checkbox"]):not([type="radio"]) {
-    height: 48px !important;
+    height: 50px !important;
     padding: 0 14px !important;
     border: 1px solid var(--pe-border) !important;
-    border-radius: 0 !important;
+    border-radius: 10px !important;
     background: var(--pe-gray) !important;
     color: var(--pe-navy) !important;
     font-size: 0.95rem !important;
@@ -206,6 +241,42 @@
     background: #fff !important;
     outline: none !important;
     box-shadow: 0 0 0 3px rgba(0, 108, 255, 0.15) !important;
+}
+
+.auth-field {
+    position: relative;
+}
+
+.auth-field-icon {
+    position: absolute;
+    top: 50%;
+    left: 15px;
+    z-index: 1;
+    color: #9aa6bd;
+    transform: translateY(-50%);
+    pointer-events: none;
+    transition: color 0.2s;
+}
+
+.auth-field:focus-within .auth-field-icon {
+    color: var(--pe-blue);
+}
+
+.auth-card .auth-field input:not([type="checkbox"]) {
+    padding-left: 44px !important;
+}
+
+.auth-card .auth-field button[type="button"] {
+    padding-right: 15px;
+}
+
+.auth-card .auth-remember {
+    color: var(--pe-text) !important;
+    font-size: 0.86rem !important;
+    font-weight: 500 !important;
+    letter-spacing: 0;
+    text-transform: none;
+    cursor: pointer;
 }
 
 .auth-card input[type="checkbox"] {
@@ -243,22 +314,61 @@
 /* Botón "Iniciar sesión" como .pe-btn del sitio: azul, hover navy */
 .auth-card button[type="submit"] {
     width: 100%;
-    min-height: 50px;
+    min-height: 52px;
+    gap: 10px;
     border: none !important;
-    border-radius: 0 !important;
-    background: var(--pe-blue) !important;
+    border-radius: 10px !important;
+    background: linear-gradient(135deg, var(--pe-navy) 0%, var(--pe-navy-deep) 100%) !important;
     color: #fff !important;
     font-size: 0.9rem !important;
     font-weight: 700 !important;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    box-shadow: none !important;
-    transition: background 0.3s;
+    box-shadow: 0 10px 24px -8px rgba(24, 41, 98, 0.55) !important;
+    transition: background 0.3s, box-shadow 0.3s, transform 0.15s;
     cursor: pointer;
 }
 
 .auth-card button[type="submit"]:hover {
-    background: var(--pe-navy) !important;
+    background: linear-gradient(135deg, #22377d 0%, var(--pe-navy) 100%) !important;
+    box-shadow: 0 12px 28px -8px rgba(24, 41, 98, 0.7) !important;
+}
+
+.auth-card button[type="submit"]:active {
+    transform: translateY(1px);
+}
+
+.auth-submit-arrow {
+    transition: transform 0.2s;
+}
+
+.auth-card button[type="submit"]:hover .auth-submit-arrow {
+    transform: translateX(4px);
+}
+
+.auth-help {
+    padding-top: 18px;
+    border-top: 1px solid var(--pe-border);
+    font-size: 0.82rem !important;
+}
+
+@keyframes auth-rise {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .auth-brand-body,
+    .auth-main-inner {
+        animation: none;
+    }
 }
 
 .auth-card button[type="submit"]:disabled {

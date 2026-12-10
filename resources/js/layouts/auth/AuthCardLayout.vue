@@ -25,20 +25,26 @@ const appName = usePage().props.name as string;
                 <span></span><span></span><span></span>
             </div>
 
-            <div class="auth-brand-body">
-                <img src="/images/brand/logo-blanco.svg" alt="Perfumes Europeos" class="auth-brand-logo" />
+            <!-- Ilustración "Porque Europa está cerca de ti" (banner de sucursales) -->
+            <img
+                src="/images/brand/login-europa.webp"
+                alt=""
+                class="auth-brand-art"
+                aria-hidden="true"
+            />
 
-                <h2 class="auth-brand-title">Confía en tu esencia</h2>
+            <div class="auth-brand-body">
+                <img
+                    src="/images/brand/logo-blanco.svg"
+                    alt="Perfumes Europeos"
+                    class="auth-brand-logo"
+                />
+
+                <h2 class="auth-brand-title">Porque Europa está cerca de ti</h2>
 
                 <p class="auth-brand-text">
-                    Sistema de ventas, inventario y cierres de caja para las sucursales de Durango.
+                    Ventas e inventario de tus sucursales.
                 </p>
-
-                <ul class="auth-brand-list">
-                    <li>Punto de venta con fragancias y envases rellenables</li>
-                    <li>Inventario por sucursal y traspasos</li>
-                    <li>Cierre del día: efectivo, tarjeta y transferencia</li>
-                </ul>
             </div>
 
             <p class="auth-brand-foot">© {{ year }} {{ appName }}</p>
@@ -48,11 +54,15 @@ const appName = usePage().props.name as string;
         <main class="auth-main">
             <div class="auth-main-inner">
                 <div class="auth-logo">
-                    <img src="/images/brand/perfumes-europeos.png" alt="Perfumes Europeos" />
+                    <img
+                        src="/images/brand/perfumes-europeos.png"
+                        alt="Perfumes Europeos"
+                    />
                 </div>
 
                 <Card class="auth-card">
                     <CardHeader class="auth-card-header">
+                        <span class="auth-card-eyebrow">Bienvenido</span>
                         <CardTitle class="auth-card-title">
                             {{ title }}
                         </CardTitle>

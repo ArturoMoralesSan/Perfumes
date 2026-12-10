@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
+import { ArrowRight, LockKeyhole, UserRound } from 'lucide-vue-next';
 import InputError from '@/components/InputError.vue';
 import PasskeyVerify from '@/components/PasskeyVerify.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
@@ -14,9 +15,8 @@ import { request } from '@/routes/password';
 
 defineOptions({
     layout: {
-        title: 'Inicia sesión en tu cuenta',
-        description:
-            'Ingresa tu nombre de usuario y contraseña para iniciar sesión',
+        title: 'Inicia sesión',
+        description: 'Ingresa con tu usuario y contraseña para continuar.',
     },
 });
 
@@ -48,16 +48,19 @@ defineProps<{
             <div class="grid gap-2">
                 <Label for="username">Nombre de usuario</Label>
 
-                <Input
-                    id="username"
-                    type="text"
-                    name="username"
-                    required
-                    autofocus
-                    :tabindex="1"
-                    autocomplete="username"
-                    placeholder="Nombre de usuario"
-                />
+                <div class="auth-field">
+                    <UserRound class="auth-field-icon" :size="18" />
+                    <Input
+                        id="username"
+                        type="text"
+                        name="username"
+                        required
+                        autofocus
+                        :tabindex="1"
+                        autocomplete="username"
+                        placeholder="Tu usuario"
+                    />
+                </div>
 
                 <InputError :message="errors.username" />
             </div>
@@ -76,20 +79,26 @@ defineProps<{
                     </TextLink>
                 </div>
 
-                <PasswordInput
-                    id="password"
-                    name="password"
-                    required
-                    :tabindex="2"
-                    autocomplete="current-password"
-                    placeholder="Contraseña"
-                />
+                <div class="auth-field">
+                    <LockKeyhole class="auth-field-icon" :size="18" />
+                    <PasswordInput
+                        id="password"
+                        name="password"
+                        required
+                        :tabindex="2"
+                        autocomplete="current-password"
+                        placeholder="••••••••"
+                    />
+                </div>
 
                 <InputError :message="errors.password" />
             </div>
 
             <div class="flex items-center justify-between">
-                <Label for="remember" class="flex items-center space-x-3">
+                <Label
+                    for="remember"
+                    class="auth-remember flex items-center space-x-3"
+                >
                     <Checkbox id="remember" name="remember" :tabindex="3" />
                     <span>Recordarme</span>
                 </Label>
@@ -104,10 +113,15 @@ defineProps<{
             >
                 <Spinner v-if="processing" />
                 Iniciar sesión
+                <ArrowRight
+                    v-if="!processing"
+                    class="auth-submit-arrow"
+                    :size="18"
+                />
             </Button>
         </div>
 
-        <div class="text-center text-sm text-muted-foreground">
+        <div class="auth-help text-center text-sm text-muted-foreground">
             ¿No tienes acceso? Solicítalo al administrador.
         </div>
     </Form>
