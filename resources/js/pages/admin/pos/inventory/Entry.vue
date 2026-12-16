@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
+import { SearchX } from 'lucide-vue-next';
 import { computed, reactive, ref } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
+import EmptyState from '@/components/pos/EmptyState.vue';
 import admin from '@/routes/admin';
 
 interface Product {
@@ -214,6 +216,7 @@ const notesRequired = computed(() => type.value === 'ajuste' || type.value === '
                                     </template>
                                 </td>
                             </tr>
+                            <tr v-if="!visible.length"><td colspan="8" class="tbl-empty-cell"><EmptyState :icon="SearchX" small text="No se encontraron productos" sub="Prueba con otro nombre o código." /></td></tr>
                         </tbody>
                     </table>
                 </div>

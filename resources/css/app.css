@@ -6,6 +6,8 @@
 @import './admin/forms.css';
 @import './admin/pos.css';
 @import './admin/polish.css';
+@import './admin/theme.css';
+@import './admin/panel.css';
 @import './auth/auth.css';
 @import 'tw-animate-css';
 
@@ -16,7 +18,7 @@
 
 @theme inline {
     --font-sans:
-        Roboto, ui-sans-serif, system-ui, sans-serif,
+        Inter, Roboto, ui-sans-serif, system-ui, sans-serif,
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
 
@@ -90,7 +92,7 @@
     body,
     html {
         --font-sans:
-            'Roboto', ui-sans-serif, system-ui, sans-serif,
+            'Inter', 'Roboto', ui-sans-serif, system-ui, sans-serif,
             'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
             'Noto Color Emoji';
     }

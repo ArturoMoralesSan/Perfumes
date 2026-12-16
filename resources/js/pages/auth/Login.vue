@@ -44,7 +44,7 @@ defineProps<{
         v-slot="{ errors, processing }"
         class="flex flex-col gap-6"
     >
-        <div class="grid gap-6">
+        <div class="grid gap-5">
             <div class="grid gap-2">
                 <Label for="username">Nombre de usuario</Label>
 
@@ -97,7 +97,7 @@ defineProps<{
             <div class="flex items-center justify-between">
                 <Label
                     for="remember"
-                    class="auth-remember flex items-center space-x-3"
+                    class="auth-remember flex items-center"
                 >
                     <Checkbox id="remember" name="remember" :tabindex="3" />
                     <span>Recordarme</span>
@@ -106,7 +106,7 @@ defineProps<{
 
             <Button
                 type="submit"
-                class="mt-4 w-full"
+                class="w-full"
                 :tabindex="4"
                 :disabled="processing"
                 data-test="login-button"

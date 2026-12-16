@@ -181,12 +181,6 @@ a.link:hover {
     text-decoration: underline;
 }
 
-.tbl-empty {
-    padding: 28px 12px !important;
-    color: var(--sc-page-muted) !important;
-    text-align: center;
-}
-
 .muted {
     color: var(--sc-page-muted);
     font-size: 11px;
@@ -337,22 +331,22 @@ a.link:hover {
     font-family: 'Fjalla One', 'Roboto', sans-serif;
     font-weight: 400 !important;
     letter-spacing: 0.01em !important;
-    color: #182962;
+    color: var(--ui-ink);
 }
 
 .admin-page-eyebrow,
 .page-header__eyebrow {
-    color: #006cff !important;
+    color: var(--ui-accent) !important;
 }
 
 /* Botón primario como el sitio: azul marca, hover navy */
 .admin-btn-primary {
-    background: #006cff !important;
-    border-color: #006cff !important;
+    background: var(--ui-accent) !important;
+    border-color: var(--ui-accent) !important;
     color: #fff !important;
 }
 
 .admin-btn-primary:hover {
-    background: #182962 !important;
-    border-color: #182962 !important;
+    background: var(--ui-ink) !important;
+    border-color: var(--ui-ink) !important;
 }

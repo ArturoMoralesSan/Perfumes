@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Package, UsersRound } from 'lucide-vue-next';
 import { computed } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
+import EmptyState from '@/components/pos/EmptyState.vue';
 import { dateOnly, money } from '@/lib/pos';
 import admin from '@/routes/admin';
 
@@ -90,7 +92,7 @@ const submit = () =>
                             <tr v-for="s in summary.seller_totals" :key="s.seller_id ?? 0">
                                 <td>{{ s.name }}</td><td class="center">{{ s.sales_count }}</td><td class="center">{{ s.items_count }}</td><td class="num">{{ money(s.total) }}</td>
                             </tr>
-                            <tr v-if="!summary.seller_totals.length"><td colspan="4" class="tbl-empty">Sin ventas.</td></tr>
+                            <tr v-if="!summary.seller_totals.length"><td colspan="4" class="tbl-empty-cell"><EmptyState :icon="UsersRound" small text="Aún no hay ventas" sub="Aquí verás cuánto vendió cada vendedor." /></td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -133,7 +135,7 @@ const submit = () =>
                     <thead><tr><th>Producto</th><th class="center">Piezas</th><th class="num">Importe</th></tr></thead>
                     <tbody>
                         <tr v-for="p in summary.products" :key="p.id"><td>{{ p.name }}</td><td class="center">{{ p.quantity }}</td><td class="num">{{ money(p.total) }}</td></tr>
-                        <tr v-if="!summary.products.length"><td colspan="3" class="tbl-empty">Sin ventas.</td></tr>
+                        <tr v-if="!summary.products.length"><td colspan="3" class="tbl-empty-cell"><EmptyState :icon="Package" small text="Aún no hay ventas" sub="Los productos vendidos del día aparecerán aquí." /></td></tr>
                     </tbody>
                 </table>
             </div>

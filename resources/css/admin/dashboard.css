@@ -4,11 +4,11 @@
    ========================================================= */
 
 :root {
-    --sc-dashboard-blue: #006cff;
-    --sc-dashboard-blue-dark: #182962;
-    --sc-dashboard-blue-light: #e8f1ff;
+    --sc-dashboard-blue: var(--ui-accent);
+    --sc-dashboard-blue-dark: var(--ui-ink);
+    --sc-dashboard-blue-light: var(--ui-blush);
 
-    --sc-dashboard-purple: #3a4f9a;
+    --sc-dashboard-purple: var(--ui-mauve);
     --sc-dashboard-purple-light: #f1edff;
 
     --sc-dashboard-pink: #f6101e;
@@ -20,7 +20,7 @@
     --sc-dashboard-orange: #f2a93b;
     --sc-dashboard-orange-light: #fff7e9;
 
-    --sc-dashboard-text: #182962;
+    --sc-dashboard-text: var(--ui-ink);
     --sc-dashboard-text-secondary: #64748b;
     --sc-dashboard-muted: #94a3b8;
 
@@ -532,12 +532,12 @@
 
 
 .legend-dot.blue {
-    background: #006cff;
+    background: var(--ui-accent);
 }
 
 
 .legend-dot.purple {
-    background: #3a4f9a;
+    background: var(--ui-mauve);
 }
 
 

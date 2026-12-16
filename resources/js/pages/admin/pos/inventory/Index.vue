@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { History, PackagePlus } from 'lucide-vue-next';
+import { History, Package, PackagePlus } from 'lucide-vue-next';
 import { reactive } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
+import EmptyState from '@/components/pos/EmptyState.vue';
 import { applyFilters, money, num } from '@/lib/pos';
 import admin from '@/routes/admin';
 
@@ -106,7 +107,7 @@ const actions = props.canEntry
                                 <Link :href="admin.inventory.movements({ query: { product_id: r.id, branch_id: filters.branch_id ?? undefined } }).url" class="link">Kárdex</Link>
                             </td>
                         </tr>
-                        <tr v-if="!rows.length"><td colspan="20" class="tbl-empty">Sin productos.</td></tr>
+                        <tr v-if="!rows.length"><td colspan="20" class="tbl-empty-cell"><EmptyState :icon="Package" text="No hay productos" sub="Las existencias de cada producto aparecerán aquí." /></td></tr>
                     </tbody>
                 </table>
             </div>

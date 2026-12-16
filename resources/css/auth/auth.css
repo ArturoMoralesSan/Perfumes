@@ -1,6 +1,6 @@
 /* =========================================================
    LOGIN — identidad Perfumes Europeos
-   Azul #006cff · Navy #182962 · Rojo #f6101e · Fjalla One / Roboto
+   Azul #006cff · Navy #182962 · Rojo #f6101e · Inter
    ========================================================= */
 
 :root {
@@ -14,202 +14,91 @@
 }
 
 .auth-page {
-    display: grid;
-    grid-template-columns: minmax(360px, 44%) 1fr;
+    display: flex;
     min-height: 100vh;
-    background: var(--pe-gray);
-    font-family: 'Roboto', ui-sans-serif, system-ui, sans-serif;
-}
-
-/* ---------- Panel de marca ---------- */
-
-.auth-brand {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: 48px 56px;
-    overflow: hidden;
-    padding-bottom: 0;
-    /* De azul marino arriba al azul del banner de sucursales abajo, para que la ilustración se funda */
+    min-height: 100svh;
+    padding: 32px 20px;
     background:
-        radial-gradient(circle at 85% 8%, rgba(0, 108, 255, 0.35), transparent 42%),
-        linear-gradient(180deg, var(--pe-navy) 0%, #0a3f8f 45%, #015db7 78%, #015db7 100%);
-    color: #fff;
+        radial-gradient(ellipse 70% 55% at 50% 0%, rgba(0, 108, 255, 0.13), transparent 70%),
+        #f4f6f9;
+    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Textura diagonal muy tenue */
-.auth-brand::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0 2px, transparent 2px 22px);
-    pointer-events: none;
-}
-
-.auth-brand > * {
-    position: relative;
-    z-index: 1;
-}
-
-.auth-brand-art {
-    position: absolute !important;
-    right: 14px;
-    bottom: 0;
-    left: 0;
-    z-index: 0 !important;
-    width: calc(100% - 14px);
-    height: auto;
-    pointer-events: none;
-    /* El borde superior se desvanece para fundirse con el fondo del panel */
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 38%);
-    mask-image: linear-gradient(to bottom, transparent 0%, #000 38%);
-}
-
-.auth-brand-flag {
-    position: absolute !important;
-    top: 0;
-    right: 0;
+/* margin:auto centra sin recortar cuando la tarjeta es más alta que la pantalla */
+.auth-inner {
     display: flex;
     flex-direction: column;
-    width: 14px;
-    height: 100%;
-}
-
-.auth-brand-flag span {
-    flex: 1;
-}
-
-.auth-brand-flag span:nth-child(1) { background: var(--pe-blue); }
-.auth-brand-flag span:nth-child(2) { background: #fff; }
-.auth-brand-flag span:nth-child(3) { background: var(--pe-red); }
-
-.auth-brand-body {
-    max-width: 440px;
-    margin: 0 0 auto;
-    padding-top: 6vh;
-    animation: auth-rise 0.7s ease-out both;
-}
-
-.auth-brand-logo {
-    width: 230px;
-    height: auto;
-    margin-bottom: 44px;
-}
-
-.auth-brand-title {
-    margin: 0 0 14px;
-    color: #fff;
-    font-family: 'Fjalla One', 'Roboto', sans-serif;
-    font-size: 2.9rem;
-    font-weight: 400;
-    line-height: 1.05;
-    letter-spacing: 0.01em;
-    text-transform: uppercase;
-}
-
-.auth-brand-text {
-    margin: 0;
-    color: rgba(255, 255, 255, 0.78);
-    font-size: 0.98rem;
-    line-height: 1.6;
-}
-
-.auth-brand-foot {
-    position: absolute !important;
-    top: 48px;
-    right: 56px;
-    margin: 0;
-    color: rgba(255, 255, 255, 0.5);
-    font-size: 0.75rem;
-}
-
-/* ---------- Acceso ---------- */
-
-.auth-main {
-    display: flex;
     align-items: center;
-    justify-content: center;
-    padding: 40px 24px;
-    background:
-        radial-gradient(circle at 80% 0%, rgba(0, 108, 255, 0.08), transparent 45%),
-        radial-gradient(circle at 15% 100%, rgba(24, 41, 98, 0.06), transparent 45%),
-        radial-gradient(rgba(24, 41, 98, 0.07) 1px, transparent 1px) 0 0 / 22px 22px,
-        var(--pe-gray);
-}
-
-.auth-main-inner {
-    display: flex;
-    flex-direction: column;
     gap: 24px;
     width: 100%;
-    max-width: 430px;
-    animation: auth-rise 0.6s ease-out 0.1s both;
+    max-width: 440px;
+    margin: auto;
+    animation: auth-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .auth-logo {
-    display: none;
-    justify-content: center;
+    width: 180px;
+    height: auto;
+    /* El ® a la derecha del PNG descentra el recuadro azul */
+    transform: translateX(3.5%);
 }
 
-.auth-logo img {
-    width: 190px;
-    height: auto;
+.auth-foot {
+    margin: 0;
+    color: #667085;
+    font-size: 0.78rem;
 }
+
+/* ---------- Tarjeta ---------- */
 
 .auth-card {
     gap: 0 !important;
+    width: 100%;
     padding: 0 !important;
     overflow: hidden;
-    border: 1px solid rgba(221, 227, 236, 0.9) !important;
-    border-radius: 14px !important;
+    border: 1px solid #e4e8ee !important;
+    border-radius: 20px !important;
     background: #fff !important;
     box-shadow:
-        0 1px 2px rgba(24, 41, 98, 0.06),
-        0 24px 60px -12px rgba(24, 41, 98, 0.22) !important;
+        0 1px 2px rgba(24, 41, 98, 0.05),
+        0 24px 56px -16px rgba(24, 41, 98, 0.24) !important;
 }
 
-/* Franja azul · blanco · rojo arriba de la tarjeta */
-.auth-card::before {
-    content: '';
-    display: block;
-    height: 5px;
-    background: linear-gradient(90deg, var(--pe-blue) 0 60%, #fff 60% 70%, var(--pe-red) 70% 100%);
+.auth-card-art {
+    position: relative;
+    aspect-ratio: 1080 / 429;
+    overflow: hidden;
+    background: #015db7;
 }
 
-.auth-card-eyebrow {
-    display: block;
-    margin-bottom: 6px;
-    color: var(--pe-blue);
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
+.auth-card-art img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: bottom;
 }
 
 .auth-card-header {
-    padding: 34px 36px 6px !important;
-    text-align: left;
+    gap: 6px !important;
+    padding: 28px 36px 0 !important;
+    text-align: center;
 }
 
 .auth-card-title {
     color: var(--pe-navy) !important;
-    font-family: 'Fjalla One', 'Roboto', sans-serif;
-    font-size: 2rem !important;
-    line-height: 1.1;
-    font-weight: 400 !important;
-    letter-spacing: 0.01em;
-    text-transform: uppercase;
+    font-size: 1.55rem !important;
+    font-weight: 700 !important;
+    line-height: 1.25;
 }
 
 .auth-card-description {
-    margin-top: 4px;
     color: var(--pe-text) !important;
-    font-size: 0.88rem !important;
+    font-size: 0.9rem !important;
+    line-height: 1.5;
 }
 
 .auth-card-content {
-    padding: 22px 36px 32px !important;
+    padding: 24px 36px 28px !important;
 }
 
 .auth-card form {
@@ -218,10 +107,8 @@
 
 .auth-card label {
     color: var(--pe-navy) !important;
-    font-size: 0.8rem !important;
-    font-weight: 700 !important;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-size: 0.86rem !important;
+    font-weight: 600 !important;
 }
 
 .auth-card input:not([type="checkbox"]):not([type="radio"]) {
@@ -274,9 +161,11 @@
     color: var(--pe-text) !important;
     font-size: 0.86rem !important;
     font-weight: 500 !important;
-    letter-spacing: 0;
-    text-transform: none;
     cursor: pointer;
+}
+
+.auth-card .auth-remember [role="checkbox"] {
+    border-color: #98a2b3;
 }
 
 .auth-card input[type="checkbox"] {
@@ -311,7 +200,6 @@
     color: #0f8a5f !important;
 }
 
-/* Botón "Iniciar sesión" como .pe-btn del sitio: azul, hover navy */
 .auth-card button[type="submit"] {
     width: 100%;
     min-height: 52px;
@@ -320,10 +208,8 @@
     border-radius: 10px !important;
     background: linear-gradient(135deg, var(--pe-navy) 0%, var(--pe-navy-deep) 100%) !important;
     color: #fff !important;
-    font-size: 0.9rem !important;
-    font-weight: 700 !important;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 0.95rem !important;
+    font-weight: 600 !important;
     box-shadow: 0 10px 24px -8px rgba(24, 41, 98, 0.55) !important;
     transition: background 0.3s, box-shadow 0.3s, transform 0.15s;
     cursor: pointer;
@@ -365,8 +251,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .auth-brand-body,
-    .auth-main-inner {
+    .auth-inner {
         animation: none;
     }
 }
@@ -389,16 +274,44 @@
 
 /* ---------- Responsive ---------- */
 
-@media (max-width: 900px) {
+@media (max-width: 480px) {
     .auth-page {
-        grid-template-columns: 1fr;
+        padding: 24px 16px;
     }
 
-    .auth-brand {
-        display: none;
+    .auth-card-header {
+        padding: 24px 22px 0 !important;
+    }
+
+    .auth-card-content {
+        padding: 22px 22px 24px !important;
+    }
+}
+
+/* Laptops con poca altura: se recorta la ilustración para que el botón quede a la vista */
+@media (max-height: 800px) {
+    .auth-page {
+        padding-block: 20px;
+    }
+
+    .auth-inner {
+        gap: 16px;
     }
 
     .auth-logo {
-        display: flex;
+        width: 150px;
+    }
+
+    .auth-card-art {
+        aspect-ratio: auto;
+        height: 112px;
+    }
+
+    .auth-card-header {
+        padding-top: 20px !important;
+    }
+
+    .auth-card-content {
+        padding-block: 18px 20px !important;
     }
 }

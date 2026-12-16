@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { Plus } from 'lucide-vue-next';
+import { ArrowLeftRight, Plus } from 'lucide-vue-next';
 import { reactive } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
+import EmptyState from '@/components/pos/EmptyState.vue';
 import Pager from '@/components/pos/Pager.vue';
 import { applyFilters, dateTime, requestStatus  } from '@/lib/pos';
 import type {Paginated} from '@/lib/pos';
@@ -89,7 +90,7 @@ const search = () => applyFilters(admin.transfers.index().url, f);
                                 <div v-if="t.reviewer" class="muted">{{ t.reviewer.name }}</div>
                             </td>
                         </tr>
-                        <tr v-if="!transfers.data.length"><td colspan="8" class="tbl-empty">No hay traspasos.</td></tr>
+                        <tr v-if="!transfers.data.length"><td colspan="8" class="tbl-empty-cell"><EmptyState :icon="ArrowLeftRight" text="No hay traspasos" sub="Los traspasos entre sucursales aparecerán aquí." /></td></tr>
                     </tbody>
                 </table>
             </div>

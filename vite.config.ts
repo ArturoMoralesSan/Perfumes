@@ -18,6 +18,9 @@ export default defineConfig({
                 bunny('Fjalla One', {
                     weights: [400],
                 }),
+                bunny('Inter', {
+                    weights: [400, 500, 600, 700],
+                }),
             ],
         }),
         inertia(),

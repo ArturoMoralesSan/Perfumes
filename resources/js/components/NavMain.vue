@@ -5,7 +5,7 @@ import {
     Search,
     X,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { onMounted, onBeforeUnmount, computed, ref } from 'vue';
 
 import {
     DropdownMenu,
@@ -251,6 +251,34 @@ const closeSearch = () => {
     searchOpen.value = false;
     search.value = '';
 };
+
+/*
+|--------------------------------------------------------------------------
+| ATAJO "/" PARA BUSCAR EN EL MENÚ
+|--------------------------------------------------------------------------
+*/
+
+const searchInput = ref<HTMLInputElement | null>(null);
+
+const onSlash = (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement | null;
+    const typing = target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
+    if (e.key !== '/' || typing || e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+    }
+
+    e.preventDefault();
+
+    if (searchInput.value) {
+        searchInput.value.focus();
+    } else {
+        searchOpen.value = true;
+    }
+};
+
+onMounted(() => window.addEventListener('keydown', onSlash));
+onBeforeUnmount(() => window.removeEventListener('keydown', onSlash));
 </script>
 
 <template>
@@ -274,11 +302,15 @@ const closeSearch = () => {
                 />
 
                 <input
+                    ref="searchInput"
                     v-model="search"
                     type="text"
                     placeholder="Buscar ..."
+                    @keydown.esc="clearSearch(); searchInput?.blur()"
                     class="h-9 w-full rounded-md border border-sidebar-border bg-sidebar-accent/30 !pl-9 !pr-8 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-sidebar-ring focus:ring-1 focus:ring-sidebar-ring"
                 />
+
+                <kbd v-if="!search" class="nav-kbd" title="Presiona / para buscar">/</kbd>
 
                 <button
                     v-if="search"
@@ -620,11 +652,13 @@ const closeSearch = () => {
 
                         </SidebarMenuButton>
 
-                        <SidebarMenuSub
-                            v-show="
-                                isMenuOpen(item)
-                            "
+                        <div
+                            class="nav-collapse"
+                            :class="{ open: isMenuOpen(item) }"
+                            :inert="!isMenuOpen(item)"
                         >
+                        <div>
+                        <SidebarMenuSub>
 
                             <SidebarMenuSubItem
                                 v-for="child in item.children"
@@ -661,6 +695,8 @@ const closeSearch = () => {
                             </SidebarMenuSubItem>
 
                         </SidebarMenuSub>
+                        </div>
+                        </div>
 
                     </template>
 

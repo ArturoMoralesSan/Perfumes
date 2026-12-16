@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { FileText, Plus } from 'lucide-vue-next';
+import { FileText, Plus, Receipt } from 'lucide-vue-next';
 import { reactive } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
+import EmptyState from '@/components/pos/EmptyState.vue';
 import Pager from '@/components/pos/Pager.vue';
-import { applyFilters, dateTime, money, saleStatusBadge  } from '@/lib/pos';
+import { applyFilters, dateTime, fixRange, isoDate, money, saleStatusBadge } from '@/lib/pos';
 import type {Paginated} from '@/lib/pos';
 import admin from '@/routes/admin';
 
@@ -59,8 +60,8 @@ const search = () => applyFilters(admin.sales.index().url, f);
         />
 
         <form class="pos-filters" @submit.prevent="search">
-            <label>Desde<input v-model="f.from" type="date" class="admin-form-input" /></label>
-            <label>Hasta<input v-model="f.to" type="date" class="admin-form-input" /></label>
+            <label>Desde<input v-model="f.from" type="date" :max="isoDate()" class="admin-form-input" @blur="fixRange(f)" /></label>
+            <label>Hasta<input v-model="f.to" type="date" :min="f.from ?? undefined" class="admin-form-input" @blur="fixRange(f)" /></label>
             <label v-if="canAllBranches">
                 Sucursal
                 <select v-model="f.branch_id" class="admin-form-input">
@@ -150,7 +151,7 @@ const search = () => applyFilters(admin.sales.index().url, f);
                             </td>
                         </tr>
                         <tr v-if="!sales.data.length">
-                            <td colspan="9" class="tbl-empty">No hay ventas con estos filtros.</td>
+                            <td colspan="9" class="tbl-empty-cell"><EmptyState :icon="Receipt" text="No hay ventas con estos filtros" sub="Prueba con otras fechas u otros filtros." /></td>
                         </tr>
                     </tbody>
                 </table>

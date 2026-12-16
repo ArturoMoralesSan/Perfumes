@@ -159,9 +159,21 @@ class PosDashboardController extends Controller
         $total = round((float) (clone $sales)->sum('total'), 2);
         $canReports = $user->can('reports.view');
 
+        // Periodo anterior de la misma duración (ayer, semana previa…) para comparar.
+        $days = Carbon::parse($filters['from'])->diffInDays(Carbon::parse($filters['to'])) + 1;
+        $prevFilters = [
+            ...$filters,
+            'from' => Carbon::parse($filters['from'])->subDays($days)->toDateString(),
+            'to' => Carbon::parse($filters['from'])->subDay()->toDateString(),
+        ];
+        $isToday = $singleDay && $filters['from'] === today()->toDateString();
+        // Hoy va a medias: se compara con ayer hasta la misma hora.
+        $prevSales = SalesFilters::sales($prevFilters)
+            ->when($isToday, fn ($q) => $q->whereTime('sales.sold_at', '<=', now()->format('H:i:s')));
+
         return Inertia::render('admin/pos/Dashboard', [
             'filters' => $filters,
-            'isToday' => $singleDay && $filters['from'] === today()->toDateString(),
+            'isToday' => $isToday,
             'totals' => [
                 'sales' => (clone $sales)->count(),
                 'total' => $total,
@@ -171,6 +183,12 @@ class PosDashboardController extends Controller
                 'cash' => $paid('cash'),
                 'card' => $paid('card'),
                 'transfer' => $paid('transfer'),
+            ],
+            'previous' => [
+                'from' => $prevFilters['from'],
+                'to' => $prevFilters['to'],
+                'total' => round((float) (clone $prevSales)->sum('total'), 2),
+                'sales' => (clone $prevSales)->count(),
             ],
             'chart' => $this->chart($sales, $filters),
             'bySeller' => $bySeller,

@@ -195,7 +195,7 @@ defineOptions({
         >
             <template #cell-name="{ row }">
                 <div class="permission-cell">
-                    <div class="permission-icon">
+                    <div class="row-icon">
                         <KeyRound
                             :size="17"
                             :stroke-width="2"
@@ -250,18 +250,6 @@ defineOptions({
     display: flex;
     align-items: center;
     gap: 10px;
-}
-
-.permission-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    flex: 0 0 34px;
-    border-radius: 9px;
-    background: var(--sc-page-blue-light);
-    color: var(--sc-page-blue);
 }
 
 .permission-info {

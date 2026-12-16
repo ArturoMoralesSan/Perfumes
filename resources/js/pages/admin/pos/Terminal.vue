@@ -1157,7 +1157,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
     width: 16px;
     height: 16px;
     border-radius: 999px;
-    background: #006cff;
+    background: var(--ui-accent);
     color: #fff;
 }
 
@@ -1450,9 +1450,9 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
 }
 
 .pos-card.selected {
-    border-color: #006cff;
+    border-color: var(--ui-accent);
     background: #fff;
-    box-shadow: 0 0 0 1px #006cff, var(--card-shadow);
+    box-shadow: 0 0 0 1px var(--ui-accent), var(--card-shadow);
 }
 
 .pos-card-price {
@@ -1461,7 +1461,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
 }
 
 .pos-card-qty {
-    background: #006cff;
+    background: var(--ui-accent);
 }
 
 .pos-cart {
@@ -1493,10 +1493,10 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
 }
 
 .pos-methods button.active {
-    border-color: #006cff;
+    border-color: var(--ui-accent);
     background: #f3f8ff;
     color: #0050c8;
-    box-shadow: 0 0 0 1px #006cff;
+    box-shadow: 0 0 0 1px var(--ui-accent);
 }
 
 .pos-cash {

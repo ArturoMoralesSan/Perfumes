@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Edit, Plus, Trash2 } from 'lucide-vue-next';
+import { Edit, Plus, SprayCan, Trash2 } from 'lucide-vue-next';
 import Swal from 'sweetalert2';
 import { reactive } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
+import EmptyState from '@/components/pos/EmptyState.vue';
 import Pager from '@/components/pos/Pager.vue';
 import { applyFilters, num  } from '@/lib/pos';
 import type {Paginated} from '@/lib/pos';
@@ -88,7 +89,7 @@ const genderBadge: Record<string, string> = { M: 'badge-blue', F: 'badge-purple'
                                 <button type="button" class="admin-btn admin-btn-secondary btn-sm" style="margin-left: 4px" @click="destroy(a)"><Trash2 :size="13" /></button>
                             </td>
                         </tr>
-                        <tr v-if="!aromas.data.length"><td colspan="6" class="tbl-empty">Sin fragancias.</td></tr>
+                        <tr v-if="!aromas.data.length"><td colspan="6" class="tbl-empty-cell"><EmptyState :icon="SprayCan" text="No hay fragancias" sub="Las fragancias del catálogo aparecerán aquí." /></td></tr>
                     </tbody>
                 </table>
             </div>

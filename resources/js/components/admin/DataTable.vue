@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
+import { Inbox } from '@lucide/vue';
 import type { Component } from 'vue';
+
+import EmptyState from '@/components/pos/EmptyState.vue';
 
 interface PaginationLink {
     url: string | null;
@@ -330,34 +333,13 @@ const handleAction = (
                                 props.columns.length +
                                 (props.actions?.length ? 1 : 0)
                             "
-                            class="data-table-empty"
+                            class="tbl-empty-cell"
                         >
-                            <div class="data-table-empty-state">
-                                <div class="data-table-empty-icon">
-                                    <component
-                                        :is="props.emptyIcon"
-                                        v-if="props.emptyIcon"
-                                        :size="22"
-                                        :stroke-width="1.8"
-                                    />
-                                </div>
-
-                                <div>
-                                    <strong>
-                                        {{
-                                            props.emptyTitle ??
-                                            'No se encontraron registros.'
-                                        }}
-                                    </strong>
-
-                                    <p>
-                                        {{
-                                            props.emptyDescription ??
-                                            'No hay información disponible para mostrar.'
-                                        }}
-                                    </p>
-                                </div>
-                            </div>
+                            <EmptyState
+                                :icon="props.emptyIcon ?? Inbox"
+                                :text="props.emptyTitle ?? 'No se encontraron registros'"
+                                :sub="props.emptyDescription ?? 'No hay información disponible para mostrar.'"
+                            />
                         </td>
                     </tr>
                 </tbody>
@@ -540,41 +522,6 @@ const handleAction = (
     align-items: center;
     justify-content: flex-end;
     gap: 6px;
-}
-
-.data-table-empty {
-    padding: 45px 20px !important;
-}
-
-.data-table-empty-state {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 14px;
-    color: var(--sc-page-text-secondary);
-}
-
-.data-table-empty-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-    background: #f3f7f9;
-    color: #91a0aa;
-}
-
-.data-table-empty-state strong {
-    display: block;
-    color: var(--sc-page-text);
-    font-size: 13px;
-}
-
-.data-table-empty-state p {
-    margin: 4px 0 0;
-    color: var(--sc-page-text-secondary);
-    font-size: 11px;
 }
 
 .data-table-pagination-wrapper {

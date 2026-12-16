@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
+import { Ban } from 'lucide-vue-next';
 import Swal from 'sweetalert2';
 import { reactive } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
+import EmptyState from '@/components/pos/EmptyState.vue';
 import Pager from '@/components/pos/Pager.vue';
 import { applyFilters, dateTime, money, requestStatus  } from '@/lib/pos';
 import type {Paginated} from '@/lib/pos';
@@ -123,7 +125,7 @@ const review = async (r: any, action: 'approve' | 'reject') => {
                             </td>
                         </tr>
                         <tr v-if="!requests.data.length">
-                            <td colspan="9" class="tbl-empty">No hay solicitudes.</td>
+                            <td colspan="9" class="tbl-empty-cell"><EmptyState :icon="Ban" text="No hay solicitudes de cancelación" sub="Cuando alguien pida cancelar una venta, aparecerá aquí." /></td>
                         </tr>
                     </tbody>
                 </table>

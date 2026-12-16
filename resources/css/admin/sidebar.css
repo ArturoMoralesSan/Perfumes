@@ -4,17 +4,17 @@
    ========================================================= */
 
 :root {
-    --sc-blue: #006cff;
-    --sc-blue-dark: #182962;
-    --sc-blue-light: #e8f1ff;
+    --sc-blue: var(--ui-accent);
+    --sc-blue-dark: var(--ui-ink);
+    --sc-blue-light: var(--ui-blush);
 
     --sc-pink: #f6101e;
     --sc-pink-light: #fff0f1;
 
-    --sc-purple: #3a4f9a;
+    --sc-purple: var(--ui-mauve);
 
-    --sc-text: #182962;
-    --sc-text-dark: #182962;
+    --sc-text: var(--ui-ink);
+    --sc-text-dark: var(--ui-ink);
     --sc-text-muted: #94a3b8;
 
     --sc-border: #e5eaf0;
@@ -51,7 +51,7 @@
     right: 0;
     width: 4px;
     height: 100%;
-    background: linear-gradient(180deg, #182962 0 33.3%, #ffffff 33.3% 66.6%, #f6101e 66.6% 100%);
+    background: linear-gradient(180deg, var(--ui-ink) 0 33.3%, #ffffff 33.3% 66.6%, #f6101e 66.6% 100%);
 }
 
 [data-sidebar="sidebar"] [data-sidebar="header"],
@@ -280,7 +280,7 @@
     background: linear-gradient(
         90deg,
         #e3edff 0%,
-        #e8f1ff 45%,
+        var(--ui-blush) 45%,
         #fff0f1 100%
     ) !important;
 
@@ -299,7 +299,7 @@
 }
 
 [data-sidebar="menu-button"][data-active="true"] svg {
-    color: #006cff !important;
+    color: var(--ui-accent) !important;
     stroke-width: 2 !important;
 }
 
@@ -368,7 +368,7 @@
 }
 
 [data-sidebar="menu-sub-button"]:hover svg {
-    color: #006cff !important;
+    color: var(--ui-accent) !important;
 }
 
 [data-sidebar="menu-sub-button"][data-active="true"] {
@@ -389,7 +389,7 @@
 }
 
 [data-sidebar="menu-sub-button"][data-active="true"] svg {
-    color: #006cff !important;
+    color: var(--ui-accent) !important;
 }
 
 /* =========================================================
@@ -561,7 +561,7 @@
     background: linear-gradient(
         90deg,
         #e3edff 0%,
-        #e8f1ff 48%,
+        var(--ui-blush) 48%,
         #fff0f1 100%
     ) !important;
 
@@ -575,7 +575,7 @@
 
 [data-slot="dropdown-menu-content"]
 [data-slot="dropdown-menu-item"][data-highlighted] svg {
-    color: #006cff !important;
+    color: var(--ui-accent) !important;
 }
 
 /* =========================================================
@@ -586,7 +586,7 @@
 [data-slot="dropdown-menu-label"] {
     padding: 7px 11px !important;
 
-    color: #182962 !important;
+    color: var(--ui-ink) !important;
 
     font-size: 11px !important;
     font-weight: 700 !important;
@@ -704,7 +704,7 @@
 > .mb-2.text-sm.font-semibold {
     padding: 3px 4px 8px !important;
 
-    color: #182962 !important;
+    color: var(--ui-ink) !important;
 
     font-size: 12px !important;
     font-weight: 700 !important;
@@ -759,7 +759,7 @@ a.flex.bg-accent {
     background: linear-gradient(
         90deg,
         #e3edff 0%,
-        #e8f1ff 48%,
+        var(--ui-blush) 48%,
         #fff0f1 100%
     ) !important;
 
@@ -770,7 +770,7 @@ a.flex.bg-accent {
 
 [data-slot="dropdown-menu-content"]
 a.flex.bg-accent svg {
-    color: #006cff !important;
+    color: var(--ui-accent) !important;
 }
 
 /* =========================================================
@@ -841,7 +841,7 @@ a.flex.bg-accent svg {
 .px-2.py-1\\.5.text-sm.font-semibold {
     padding: 7px 10px !important;
 
-    color: #182962 !important;
+    color: var(--ui-ink) !important;
 
     font-size: 12px !important;
     font-weight: 700 !important;
@@ -908,7 +908,7 @@ a.flex.items-center.gap-2.bg-accent {
     background: linear-gradient(
         90deg,
         #e3edff 0%,
-        #e8f1ff 48%,
+        var(--ui-blush) 48%,
         #fff0f1 100%
     ) !important;
 
@@ -919,7 +919,7 @@ a.flex.items-center.gap-2.bg-accent {
 
 [data-slot="dropdown-menu-content"]
 a.flex.items-center.gap-2.bg-accent svg {
-    color: #006cff !important;
+    color: var(--ui-accent) !important;
 }
 
 /* =========================================================

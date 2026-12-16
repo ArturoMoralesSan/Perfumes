@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
+import { SearchX } from 'lucide-vue-next';
 import { computed, reactive, ref } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
+import EmptyState from '@/components/pos/EmptyState.vue';
 import admin from '@/routes/admin';
 
 interface Product {
@@ -107,6 +109,7 @@ const changeFrom = (e: Event) => router.get(admin.transfers.create().url, { from
                                     <input v-model.number="qty[p.id]" type="number" min="0" class="qty-input" :style="Number(qty[p.id]) > p.stock ? 'border-color: var(--sc-page-red)' : ''" />
                                 </td>
                             </tr>
+                            <tr v-if="!visible.length"><td colspan="5" class="tbl-empty-cell"><EmptyState :icon="SearchX" small text="No se encontraron productos" sub="Prueba con otro nombre o código." /></td></tr>
                         </tbody>
                     </table>
                 </div>

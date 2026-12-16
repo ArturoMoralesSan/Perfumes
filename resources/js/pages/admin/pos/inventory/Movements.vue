@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
+import { History } from 'lucide-vue-next';
 import { reactive } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
+import EmptyState from '@/components/pos/EmptyState.vue';
 import Pager from '@/components/pos/Pager.vue';
-import { applyFilters, dateTime  } from '@/lib/pos';
+import { applyFilters, dateTime, fixRange, isoDate } from '@/lib/pos';
 import type {Paginated} from '@/lib/pos';
 import admin from '@/routes/admin';
 
@@ -96,8 +98,8 @@ const refUrl = (m: any): string | null => {
                     <option v-for="u in users" :key="u.id" :value="u.id">{{ u.name }}</option>
                 </select>
             </label>
-            <label>Desde<input v-model="f.from" type="date" class="admin-form-input" /></label>
-            <label>Hasta<input v-model="f.to" type="date" class="admin-form-input" /></label>
+            <label>Desde<input v-model="f.from" type="date" :max="isoDate()" class="admin-form-input" @blur="fixRange(f)" /></label>
+            <label>Hasta<input v-model="f.to" type="date" :min="f.from ?? undefined" class="admin-form-input" @blur="fixRange(f)" /></label>
             <button type="submit" class="admin-btn admin-btn-primary">Filtrar</button>
         </form>
 
@@ -138,7 +140,7 @@ const refUrl = (m: any): string | null => {
                             <td>{{ m.user?.name ?? '—' }}</td>
                             <td class="muted" style="max-width: 240px">{{ m.notes }}</td>
                         </tr>
-                        <tr v-if="!movements.data.length"><td colspan="10" class="tbl-empty">Sin movimientos.</td></tr>
+                        <tr v-if="!movements.data.length"><td colspan="10" class="tbl-empty-cell"><EmptyState :icon="History" text="No hay movimientos" sub="Entradas, ventas y ajustes de inventario aparecerán aquí." /></td></tr>
                     </tbody>
                 </table>
             </div>

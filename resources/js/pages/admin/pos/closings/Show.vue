@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, FileText, RotateCcw } from 'lucide-vue-next';
+import { ArrowLeft, FileText, Package, Receipt, RotateCcw, UsersRound } from 'lucide-vue-next';
 import Swal from 'sweetalert2';
 
+import EmptyState from '@/components/pos/EmptyState.vue';
 import { dateOnly, dateTime, money, saleStatusBadge } from '@/lib/pos';
 import admin from '@/routes/admin';
 
@@ -101,6 +102,7 @@ const pdfUrl = admin.closings.pdf(props.closing.id).url;
                         <tr v-for="s in c.seller_totals" :key="s.seller_id ?? 0">
                             <td>{{ s.name }}</td><td class="center">{{ s.sales_count }}</td><td class="center">{{ s.items_count }}</td><td class="num">{{ money(s.total) }}</td>
                         </tr>
+                        <tr v-if="!c.seller_totals.length"><td colspan="4" class="tbl-empty-cell"><EmptyState :icon="UsersRound" small text="Sin ventas ese día" sub="Ningún vendedor registró ventas." /></td></tr>
                     </tbody>
                 </table>
             </div>
@@ -113,6 +115,7 @@ const pdfUrl = admin.closings.pdf(props.closing.id).url;
                     <thead><tr><th>Producto</th><th class="center">Piezas</th><th class="num">Importe</th></tr></thead>
                     <tbody>
                         <tr v-for="p in products" :key="p.id"><td>{{ p.name }}</td><td class="center">{{ p.quantity }}</td><td class="num">{{ money(p.total) }}</td></tr>
+                        <tr v-if="!products.length"><td colspan="3" class="tbl-empty-cell"><EmptyState :icon="Package" small text="Sin ventas ese día" sub="No se vendieron productos." /></td></tr>
                     </tbody>
                 </table>
             </div>
@@ -129,6 +132,7 @@ const pdfUrl = admin.closings.pdf(props.closing.id).url;
                             <td class="num">{{ money(s.total) }}</td>
                             <td><span v-if="s.status === 'cancelled'" class="badge" :class="saleStatusBadge(s.status)">Cancelada</span></td>
                         </tr>
+                        <tr v-if="!sales.length"><td colspan="5" class="tbl-empty-cell"><EmptyState :icon="Receipt" small text="Sin ventas ese día" sub="No se registraron ventas." /></td></tr>
                     </tbody>
                 </table>
             </div>

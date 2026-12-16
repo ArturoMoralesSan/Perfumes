@@ -151,7 +151,7 @@ defineOptions({
             :search="search"
             search-placeholder="Buscar rol..."
             counter-label="roles"
-            empty-title="No se encontraron roles."
+            empty-title="No se encontraron roles"
             empty-description="Intenta realizar una búsqueda diferente."
             :search-icon="Search"
             :empty-icon="ShieldCheck"
@@ -162,9 +162,9 @@ defineOptions({
 
             <template #cell-role="{ row }">
                 <div class="role-cell">
-                    <div class="role-icon">
+                    <div class="row-icon">
                         <ShieldCheck
-                            :size="18"
+                            :size="17"
                             :stroke-width="2"
                         />
                     </div>
@@ -208,18 +208,6 @@ defineOptions({
     display: flex;
     align-items: center;
     gap: 11px;
-}
-
-.role-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 40px;
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: var(--sc-page-light);
-    color: var(--sc-page-blue);
 }
 
 .role-info {

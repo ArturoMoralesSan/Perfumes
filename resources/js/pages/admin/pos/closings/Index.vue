@@ -4,8 +4,9 @@ import { Calculator } from 'lucide-vue-next';
 import { reactive } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
+import EmptyState from '@/components/pos/EmptyState.vue';
 import Pager from '@/components/pos/Pager.vue';
-import { applyFilters, dateOnly, money  } from '@/lib/pos';
+import { applyFilters, dateOnly, fixRange, isoDate, money } from '@/lib/pos';
 import type {Paginated} from '@/lib/pos';
 import admin from '@/routes/admin';
 
@@ -49,8 +50,8 @@ const search = () => applyFilters(admin.closings.index().url, f);
                     <option v-for="b in branches" :key="b.id" :value="b.id">{{ b.name }}</option>
                 </select>
             </label>
-            <label>Desde<input v-model="f.from" type="date" class="admin-form-input" /></label>
-            <label>Hasta<input v-model="f.to" type="date" class="admin-form-input" /></label>
+            <label>Desde<input v-model="f.from" type="date" :max="isoDate()" class="admin-form-input" @blur="fixRange(f)" /></label>
+            <label>Hasta<input v-model="f.to" type="date" :min="f.from ?? undefined" class="admin-form-input" @blur="fixRange(f)" /></label>
             <button type="submit" class="admin-btn admin-btn-primary">Filtrar</button>
         </form>
 
@@ -88,7 +89,7 @@ const search = () => applyFilters(admin.closings.index().url, f);
                             </td>
                             <td>{{ c.closed_by?.name }}</td>
                         </tr>
-                        <tr v-if="!closings.data.length"><td colspan="10" class="tbl-empty">No hay cierres registrados.</td></tr>
+                        <tr v-if="!closings.data.length"><td colspan="10" class="tbl-empty-cell"><EmptyState :icon="Calculator" text="Aún no hay cierres" sub="Cada cierre del día que registres aparecerá aquí." /></td></tr>
                     </tbody>
                 </table>
             </div>

@@ -192,7 +192,7 @@ defineOptions({
             :search="search"
             search-placeholder="Buscar método de pago..."
             counter-label="métodos"
-            empty-title="No se encontraron métodos de pago."
+            empty-title="No se encontraron métodos de pago"
             empty-description="Intenta cambiar el término de búsqueda."
             :search-icon="Search"
             :empty-icon="CreditCard"
@@ -203,7 +203,7 @@ defineOptions({
 
             <template #cell-payment_method="{ row }">
                 <div class="payment-method-cell">
-                    <div class="payment-method-icon">
+                    <div class="row-icon">
                         <WalletCards
                             :size="17"
                             :stroke-width="2"
@@ -284,18 +284,6 @@ defineOptions({
     display: flex;
     align-items: center;
     gap: 11px;
-}
-
-.payment-method-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 40px;
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: var(--sc-page-light);
-    color: var(--sc-page-blue);
 }
 
 .payment-method-info {

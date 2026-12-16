@@ -43,6 +43,7 @@ import {
     Map as MapIcon,
 } from '@lucide/vue';
 import type { LucideIcon } from '@lucide/vue';
+import { computed } from 'vue';
 
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
@@ -163,6 +164,17 @@ const mainNavItems: NavItem[] = menus.map((menu) => {
 });
 
 const footerNavItems: NavItem[] = [];
+
+/** Sucursal en la que trabaja el usuario (o todas, para quien las ve todas). */
+const branchLabel = computed(() => {
+    const auth = page.props.auth as { branch?: { name: string } | null; allBranches?: boolean };
+
+    if (auth?.branch?.name) {
+        return { name: auth.branch.name, all: false };
+    }
+
+    return auth?.allBranches ? { name: 'Todas las sucursales', all: true } : null;
+});
 </script>
 
 <template>
@@ -180,6 +192,14 @@ const footerNavItems: NavItem[] = [];
                     </SidebarMenuButton>
                 </SidebarMenuItem>
             </SidebarMenu>
+
+            <div v-if="branchLabel" class="sidebar-branch" :title="branchLabel.name">
+                <span class="sidebar-branch-dot" :class="{ all: branchLabel.all }" />
+                <span class="min-w-0">
+                    <small>Sucursal</small>
+                    <strong>{{ branchLabel.name }}</strong>
+                </span>
+            </div>
         </SidebarHeader>
 
         <SidebarContent>

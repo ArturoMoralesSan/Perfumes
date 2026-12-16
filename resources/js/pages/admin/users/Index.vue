@@ -176,7 +176,7 @@ defineOptions({
             :search="search"
             search-placeholder="Buscar usuario..."
             counter-label="usuarios"
-            empty-title="No se encontraron usuarios."
+            empty-title="No se encontraron usuarios"
             empty-description="Intenta realizar una búsqueda diferente."
             :search-icon="Search"
             :empty-icon="Users"
@@ -187,9 +187,9 @@ defineOptions({
 
             <template #cell-user="{ row }">
                 <div class="user-cell">
-                    <div class="user-icon">
+                    <div class="row-icon">
                         <UserRound
-                            :size="18"
+                            :size="17"
                             :stroke-width="2"
                         />
                     </div>
@@ -257,18 +257,6 @@ defineOptions({
     display: flex;
     align-items: center;
     gap: 11px;
-}
-
-.user-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 40px;
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    background: var(--sc-page-light);
-    color: var(--sc-page-blue);
 }
 
 .user-info {

@@ -1,3 +1,4 @@
+import type { VisitOptions } from '@inertiajs/core';
 import { router } from '@inertiajs/vue3';
 
 const currency = new Intl.NumberFormat('es-MX', {
@@ -34,10 +35,28 @@ export const dateOnly = (value: string | null | undefined): string => {
     });
 };
 
+/** Fecha local en formato YYYY-MM-DD (el de los campos de fecha). */
+export const isoDate = (d: Date = new Date()): string =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Corrige un rango: el inicio no puede ser futuro ni el fin anterior al inicio. */
+export const fixRange = (f: { from?: string | null; to?: string | null }): void => {
+    const today = isoDate();
+
+    if (f.from && f.from > today) {
+        f.from = today;
+    }
+
+    if (f.from && f.to && f.to < f.from) {
+        f.to = f.from;
+    }
+};
+
 /** Navega con filtros (elimina vacíos). */
 export const applyFilters = (
     url: string,
     filters: Record<string, unknown>,
+    options: Omit<VisitOptions, 'method' | 'data'> = {},
 ): void => {
     const query: Record<string, string> = {};
 
@@ -47,7 +66,7 @@ export const applyFilters = (
         }
     });
 
-    router.get(url, query, { preserveState: true, preserveScroll: true, replace: true });
+    router.get(url, query, { preserveState: true, preserveScroll: true, replace: true, ...options });
 };
 
 export interface PaginationLink {

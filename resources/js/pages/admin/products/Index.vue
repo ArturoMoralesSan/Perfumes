@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Edit, Plus, Trash2 } from 'lucide-vue-next';
+import { Edit, Package, Plus, Trash2 } from 'lucide-vue-next';
 import Swal from 'sweetalert2';
 import { ref } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
+import EmptyState from '@/components/pos/EmptyState.vue';
 import Pager from '@/components/pos/Pager.vue';
 import { applyFilters, money, num  } from '@/lib/pos';
 import type {Paginated} from '@/lib/pos';
@@ -113,7 +114,7 @@ const destroy = async (p: any) => {
                                 <button type="button" class="admin-btn admin-btn-secondary btn-sm" style="margin-left: 4px" @click="destroy(p)"><Trash2 :size="13" /></button>
                             </td>
                         </tr>
-                        <tr v-if="!products.data.length"><td colspan="10" class="tbl-empty">Sin productos.</td></tr>
+                        <tr v-if="!products.data.length"><td colspan="10" class="tbl-empty-cell"><EmptyState :icon="Package" text="No hay productos" sub="Los productos del catálogo aparecerán aquí." /></td></tr>
                     </tbody>
                 </table>
             </div>

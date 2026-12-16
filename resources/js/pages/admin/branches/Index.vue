@@ -166,7 +166,7 @@ const actions = [
             :search="search"
             search-placeholder="Buscar sucursal..."
             counter-label="sucursales"
-            empty-title="No se encontraron sucursales."
+            empty-title="No se encontraron sucursales"
             empty-description="Intenta realizar una búsqueda diferente."
             :search-icon="Search"
             :empty-icon="Building2"
@@ -179,8 +179,8 @@ const actions = [
 
             <template #cell-branch="{ row }">
                 <div class="branch-cell">
-                    <div class="branch-icon">
-                        <Building2 :size="19" :stroke-width="2" />
+                    <div class="row-icon">
+                        <Building2 :size="17" :stroke-width="2" />
                     </div>
 
                     <div class="branch-info">
@@ -261,19 +261,6 @@ const actions = [
     align-items: center;
     gap: 12px;
     min-width: 175px;
-}
-
-.branch-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 42px;
-    height: 42px;
-    flex: 0 0 auto;
-    border: 1px solid #dce9f1;
-    border-radius: 9px;
-    background: #f3f9fc;
-    color: #1769a8;
 }
 
 .branch-info {

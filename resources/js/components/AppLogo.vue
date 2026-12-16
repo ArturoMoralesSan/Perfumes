@@ -35,7 +35,7 @@ const name = 'Perfumes Europeos';
     justify-content: center;
     width: 32px;
     height: 32px;
-    background: #006cff;
+    background: var(--ui-ink);
     color: #fff;
     font-family: 'Fjalla One', sans-serif;
     font-size: 14px;
