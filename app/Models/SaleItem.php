@@ -14,6 +14,7 @@ class SaleItem extends Model
         'sale_id',
         'product_id',
         'aroma_id',
+        'fragrance_grams',
         'quantity',
         'unit_price',
         'subtotal',

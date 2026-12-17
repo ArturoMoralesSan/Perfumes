@@ -18,6 +18,8 @@ interface Product {
     stock: number | null;
     showcase: number | null;
     is_refillable: boolean;
+    /** Gramos de fragancia por pieza (0 = no descuenta). Los productos en gramos usan la cantidad. */
+    fragrance_grams: number;
 }
 
 interface Aroma {
@@ -25,6 +27,8 @@ interface Aroma {
     code: string;
     name: string;
     gender: string;
+    /** Gramos de esta fragancia en los frascos de la sucursal. */
+    grams: number;
 }
 
 interface PaymentMethod {
@@ -123,6 +127,46 @@ const unitPrice = (l: CartLine): number => l.product.price;
 /** Piezas que aún se pueden vender (Infinity si el producto no lleva inventario). */
 const available = (product: Product): number => (product.track_stock ? (product.stock ?? 0) - inCart(product.id) : Infinity);
 
+/* ---------------- Gramos de fragancia ---------------- */
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+const fmtGrams = (n: number): string => `${round2(n).toLocaleString('es-MX')} g`;
+
+/** Gramos que se descuentan de los frascos por N piezas del producto. */
+const gramsFor = (product: Product, qty: number): number => {
+    if (!product.is_refillable) {
+        return 0;
+    }
+
+    return product.unit === 'g' ? qty : round2((product.fragrance_grams || 0) * qty);
+};
+
+/** Gramos de una fragancia que ya ocupa el carrito (opcionalmente sin contar una línea). */
+const gramsInCart = (aromaId: number, except: CartLine | null = null): number =>
+    cart.value.filter((l) => l !== except && l.aroma?.id === aromaId).reduce((s, l) => s + gramsFor(l.product, l.quantity), 0);
+
+const gramsLeft = (aroma: Aroma, except: CartLine | null = null): number => round2(aroma.grams - gramsInCart(aroma.id, except));
+
+/**
+ * Mensaje si no alcanzan los gramos; null si sí alcanzan.
+ * Aunque el producto no tenga gramos capturados, la fragancia debe tener stock.
+ */
+const gramsShortage = (aroma: Aroma | null, needed: number, except: CartLine | null = null): string | null => {
+    if (!aroma) {
+        return null;
+    }
+
+    const left = gramsLeft(aroma, except);
+
+    if (Math.max(needed, 0.01) <= left + 0.001) {
+        return null;
+    }
+
+    return needed > 0
+        ? `No se puede rellenar con ${aroma.code} · ${aroma.name} por falta de stock: quedan ${fmtGrams(Math.max(left, 0))} y se necesitan ${fmtGrams(needed)}.`
+        : `No se puede rellenar con ${aroma.code} · ${aroma.name}: no hay stock de esta fragancia.`;
+};
+
 const addLine = (product: Product, aroma: Aroma | null, qty = 1): boolean => {
     errorMsg.value = null;
 
@@ -134,6 +178,14 @@ const addLine = (product: Product, aroma: Aroma | null, qty = 1): boolean => {
 
     if (qty > available(product)) {
         errorMsg.value = `Sin existencia suficiente de "${product.name}" (disponible: ${available(product)}).`;
+
+        return false;
+    }
+
+    const shortage = gramsShortage(aroma, gramsFor(product, qty));
+
+    if (shortage) {
+        errorMsg.value = shortage;
 
         return false;
     }
@@ -150,7 +202,16 @@ const addLine = (product: Product, aroma: Aroma | null, qty = 1): boolean => {
 };
 
 /** Al tocar un producto: si lleva fragancia se abre el selector. */
+/** Rellenable (que no se vende por gramo) sin gramos de fragancia capturados. */
+const missingGrams = (p: Product): boolean => p.is_refillable && p.unit !== 'g' && !(p.fragrance_grams > 0);
+
 const add = (product: Product): void => {
+    if (missingGrams(product)) {
+        errorMsg.value = `Faltan los gramos de fragancia de "${product.name}". Captúralos en Inventario › Productos / envases.`;
+
+        return;
+    }
+
     if (product.is_refillable) {
         openPicker(product);
 
@@ -172,6 +233,14 @@ const setQty = (line: CartLine, qty: number): void => {
     if (line.product.track_stock && value + others > (line.product.stock ?? 0)) {
         errorMsg.value = `Sin existencia suficiente de "${line.product.name}" (disponible: ${(line.product.stock ?? 0) - others}).`;
         line.quantity = Math.max(1, (line.product.stock ?? 0) - others);
+
+        return;
+    }
+
+    const shortage = gramsShortage(line.aroma, gramsFor(line.product, value), line);
+
+    if (shortage) {
+        errorMsg.value = shortage;
 
         return;
     }
@@ -201,7 +270,10 @@ const filteredAromas = computed(() => {
             // Coincidencia exacta de clave primero (ej. "m1092" o "1092").
             const exact = (x: Aroma) => (x.code.toLowerCase() === term || x.code.toLowerCase().replace(/^(mf|m|f)/, '') === term ? 0 : 1);
 
-            return exact(a) - exact(b) || a.name.localeCompare(b.name);
+            // Luego las que tienen stock suficiente; las agotadas al final.
+            const usable = (x: Aroma) => (canUse(x) ? 0 : 1);
+
+            return exact(a) - exact(b) || usable(a) - usable(b) || a.name.localeCompare(b.name);
         })
         .slice(0, 60);
 });
@@ -223,11 +295,45 @@ const closePicker = (): void => {
     nextTick(() => searchInput.value?.focus());
 };
 
-const pickFirst = (): void => {
-    if (filteredAromas.value.length) {
-        pickedAroma.value = filteredAromas.value[0];
+/** Gramos que pide lo que se está agregando (o la línea que cambia de fragancia). */
+const pickerNeeded = computed((): number => {
+    if (!picker.value) {
+        return 0;
+    }
+
+    const { product, line } = picker.value;
+
+    return gramsFor(product, line ? line.quantity : Math.max(1, Math.floor(Number(pickerQty.value) || 1)));
+});
+
+/** Solo se pueden elegir fragancias con gramos suficientes. */
+const canUse = (a: Aroma): boolean => !gramsShortage(a, pickerNeeded.value, picker.value?.line ?? null);
+
+const pick = (a: Aroma): void => {
+    if (canUse(a)) {
+        pickedAroma.value = a;
+        errorMsg.value = null;
+    } else {
+        errorMsg.value = gramsShortage(a, pickerNeeded.value, picker.value?.line ?? null);
     }
 };
+
+const pickFirst = (): void => {
+    const first = filteredAromas.value.find(canUse);
+
+    if (first) {
+        pickedAroma.value = first;
+    } else if (filteredAromas.value.length) {
+        pick(filteredAromas.value[0]);
+    }
+};
+
+// Si al cambiar las piezas la fragancia elegida ya no alcanza, se quita la selección.
+watch(pickerNeeded, () => {
+    if (pickedAroma.value && !canUse(pickedAroma.value)) {
+        pickedAroma.value = null;
+    }
+});
 
 const confirmPicker = (): void => {
     if (!picker.value) {
@@ -245,6 +351,14 @@ const confirmPicker = (): void => {
 
     if (line) {
         // Cambiar la fragancia de una línea existente
+        const shortage = gramsShortage(aroma, gramsFor(line.product, line.quantity), line);
+
+        if (shortage) {
+            errorMsg.value = shortage;
+
+            return;
+        }
+
         line.aroma = aroma;
         closePicker();
 
@@ -252,12 +366,21 @@ const confirmPicker = (): void => {
     }
 
     const qty = Math.max(1, Math.floor(Number(pickerQty.value) || 1));
+    const grams = Math.floor(Number(extraGrams.value) || 0);
+    const extra = grams > 0 && gramsProduct.value && !isGrams.value ? gramsFor(gramsProduct.value, grams) : 0;
+
+    // Revisa juntos la pieza y los gramos extras antes de agregar cualquiera de los dos.
+    const shortage = gramsShortage(aroma, gramsFor(product, qty) + extra);
+
+    if (shortage) {
+        errorMsg.value = shortage;
+
+        return;
+    }
 
     if (!addLine(product, aroma, qty)) {
         return;
     }
-
-    const grams = Math.floor(Number(extraGrams.value) || 0);
 
     if (grams > 0 && gramsProduct.value && !isGrams.value) {
         addLine(gramsProduct.value, aroma, grams);
@@ -524,7 +647,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                         :key="p.id"
                         type="button"
                         class="pos-card"
-                        :class="{ disabled: available(p) <= 0 || p.price <= 0, selected: inCart(p.id) > 0 }"
+                        :class="{ disabled: available(p) <= 0 || p.price <= 0 || missingGrams(p), selected: inCart(p.id) > 0 }"
                         @click="add(p)"
                     >
                         <span class="pos-card-code">
@@ -537,6 +660,8 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                             Exist.: {{ available(p) }} {{ p.unit }}<template v-if="p.showcase !== null"> · vitrina {{ p.showcase }}</template>
                         </span>
                         <span v-else class="pos-card-stock">Sin inventario</span>
+                        <span v-if="missingGrams(p)" class="pos-card-stock low">Faltan gramos de fragancia</span>
+                        <span v-else-if="p.is_refillable && p.unit !== 'g'" class="pos-card-stock">Lleva {{ p.fragrance_grams }} g de fragancia</span>
                         <span v-if="inCart(p.id)" class="pos-card-qty">{{ inCart(p.id) }}</span>
                     </button>
 
@@ -563,7 +688,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                                 {{ line.aroma?.code }} · {{ line.aroma?.name }}
                             </button>
                             <span v-else class="pos-aroma empty">Producto cerrado</span>
-                            <span class="muted">{{ money(unitPrice(line)) }} c/u</span>
+                            <span class="muted">{{ money(unitPrice(line)) }} c/u<template v-if="line.aroma && gramsFor(line.product, line.quantity) > 0"> · {{ fmtGrams(gramsFor(line.product, line.quantity)) }} de fragancia</template></span>
                         </div>
                         <div class="pos-line-qty">
                             <button type="button" @click="line.quantity > 1 ? setQty(line, line.quantity - 1) : remove(line)">
@@ -729,13 +854,18 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                         :key="a.id"
                         type="button"
                         class="aroma-item"
-                        :class="{ active: pickedAroma?.id === a.id }"
-                        @click="pickedAroma = a"
-                        @dblclick="pickedAroma = a; confirmPicker()"
+                        :class="{ active: pickedAroma?.id === a.id, disabled: !canUse(a) }"
+                        :aria-disabled="!canUse(a)"
+                        :title="canUse(a) ? '' : 'Sin stock suficiente de esta fragancia'"
+                        @click="pick(a)"
+                        @dblclick="canUse(a) && (pick(a), confirmPicker())"
                     >
                         <span class="aroma-code">{{ a.code }}</span>
                         {{ a.name }}
                         <span class="muted" style="margin-left: auto">{{ genderLabel[a.gender] }}</span>
+                        <span class="aroma-grams" :class="{ out: !canUse(a) }">
+                            {{ gramsLeft(a, picker.line) > 0 ? fmtGrams(gramsLeft(a, picker.line)) : 'Sin stock' }}
+                        </span>
                     </button>
                     <p v-if="!filteredAromas.length" class="muted" style="padding: 14px; text-align: center">Sin fragancias con esa búsqueda.</p>
                 </div>
@@ -1350,9 +1480,31 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
     background: #f8fafc;
 }
 
+.aroma-item.disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+    background: #fafafa;
+}
+
+.aroma-item.disabled:hover {
+    background: #fafafa;
+}
+
 .aroma-item.active {
     background: var(--sc-page-blue-light);
     color: var(--sc-page-blue-dark);
+}
+
+.aroma-grams {
+    min-width: 64px;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: right;
+    color: #0f8a72;
+}
+
+.aroma-grams.out {
+    color: var(--sc-page-red);
 }
 
 .aroma-code {

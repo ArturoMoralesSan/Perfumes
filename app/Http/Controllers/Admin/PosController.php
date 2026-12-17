@@ -11,6 +11,7 @@ use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
+use App\Services\FragranceStockService;
 use App\Services\InventoryService;
 use App\Support\BranchAccess;
 use Illuminate\Http\RedirectResponse;
@@ -41,7 +42,7 @@ class PosController extends Controller
             ->where('is_active', true)
             ->orderBy('category')
             ->orderBy('name')
-            ->get(['id', 'code', 'name', 'category', 'unit', 'price', 'is_refillable', 'track_stock'])
+            ->get(['id', 'code', 'name', 'category', 'unit', 'price', 'is_refillable', 'fragrance_grams', 'track_stock'])
             ->map(fn (Product $p) => [
                 'id' => $p->id,
                 'code' => $p->code,
@@ -49,6 +50,8 @@ class PosController extends Controller
                 'category' => $p->category,
                 'unit' => $p->unit,
                 'is_refillable' => (bool) $p->is_refillable,
+                // Gramos de fragancia por pieza (los productos en gramos usan la cantidad).
+                'fragrance_grams' => (float) $p->fragrance_grams,
                 'price' => (float) $p->price,
                 'track_stock' => (bool) $p->track_stock,
                 // Rellenos y gramos no llevan inventario: null = sin límite.
@@ -66,7 +69,7 @@ class PosController extends Controller
             'branches' => BranchAccess::all($user) ? BranchAccess::branches($user)->where('is_active', true)->values() : [],
             'products' => $products,
             'paymentMethods' => $this->paymentMethods(),
-            'aromas' => Aroma::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name', 'gender']),
+            'aromas' => $this->aromas($branchId),
             'sellers' => $branchId ? $this->sellers($branchId, $user) : [],
             'canChooseSeller' => $user->can('sales.assign-seller'),
             'canDiscount' => $user->can('sales.discount'),
@@ -75,7 +78,7 @@ class PosController extends Controller
         ]);
     }
 
-    public function store(Request $request, InventoryService $inventory): RedirectResponse
+    public function store(Request $request, InventoryService $inventory, FragranceStockService $fragrances): RedirectResponse
     {
         $user = $request->user();
 
@@ -128,7 +131,7 @@ class PosController extends Controller
         }
 
         try {
-            $sale = DB::transaction(function () use ($validated, $branchId, $sellerId, $user, $inventory) {
+            $sale = DB::transaction(function () use ($validated, $branchId, $sellerId, $user, $inventory, $fragrances) {
                 $products = Product::query()
                     ->whereIn('id', collect($validated['items'])->pluck('product_id'))
                     ->where('is_active', true)
@@ -152,6 +155,10 @@ class PosController extends Controller
                     // Productos cerrados (cremas, atomizadores…) se venden tal cual: sin fragancia.
                     $aromaId = $product->is_refillable ? ($item['aroma_id'] ?? null) : null;
 
+                    if ($product->is_refillable && $product->unit !== 'g' && (float) $product->fragrance_grams <= 0) {
+                        throw new RuntimeException("Faltan los gramos de fragancia de \"{$product->name}\". Captúralos en Inventario › Productos / envases.");
+                    }
+
                     if ($product->is_refillable && ! $aromaId) {
                         throw new RuntimeException("Selecciona la fragancia para \"{$product->name}\".");
                     }
@@ -161,7 +168,7 @@ class PosController extends Controller
                     $lineTotal = round($price * $qty, 2);
                     $subtotal += $lineTotal;
 
-                    $lines[] = [$product, $qty, $price, $lineTotal, $aromaId];
+                    $lines[] = [$product, $qty, $price, $lineTotal, $aromaId, $aromaId ? FragranceStockService::gramsFor($product, $qty) : 0.0];
                 }
 
                 $discount = $user->can('sales.discount') ? min((float) ($validated['discount'] ?? 0), $subtotal) : 0.0;
@@ -235,16 +242,29 @@ class PosController extends Controller
                 $prefix = Branch::query()->whereKey($branchId)->value('code') ?: 'S'.$branchId;
                 $sale->update(['folio' => strtoupper($prefix).'-'.str_pad((string) $sale->id, 6, '0', STR_PAD_LEFT)]);
 
-                foreach ($lines as [$product, $qty, $price, $lineTotal, $aromaId]) {
+                $gramsByAroma = [];
+
+                foreach ($lines as [$product, $qty, $price, $lineTotal, $aromaId, $grams]) {
                     $sale->items()->create([
                         'product_id' => $product->id,
                         'aroma_id' => $aromaId,
+                        'fragrance_grams' => $grams,
                         'quantity' => $qty,
                         'unit_price' => $price,
                         'subtotal' => $lineTotal,
                     ]);
 
                     $inventory->move($branchId, $product->id, -$qty, 'venta', $sale, "Venta {$sale->folio}", $user->id);
+
+                    // Toda línea con fragancia exige que haya stock de esa fragancia (aunque el producto no tenga gramos capturados).
+                    if ($aromaId) {
+                        $gramsByAroma[$aromaId] = ($gramsByAroma[$aromaId] ?? 0) + $grams;
+                    }
+                }
+
+                // Gramos de fragancia: se descuentan de los frascos (sumando todas las líneas de cada fragancia).
+                foreach ($gramsByAroma as $aromaId => $grams) {
+                    $fragrances->consume($branchId, $aromaId, $grams, $sale, "Venta {$sale->folio}", $user->id);
                 }
 
                 foreach ($validated['payments'] as $payment) {
@@ -267,6 +287,21 @@ class PosController extends Controller
         ]);
 
         return redirect()->route('admin.sales.show', ['sale' => $sale->id, 'nueva' => 1]);
+    }
+
+    /** Fragancias activas con los gramos que hay en la sucursal. */
+    private function aromas(?int $branchId)
+    {
+        $grams = $branchId
+            ? DB::table('fragrance_bottles')->where('branch_id', $branchId)
+                ->groupBy('aroma_id')->selectRaw('aroma_id, SUM(grams) as grams')->pluck('grams', 'aroma_id')
+            : collect();
+
+        return Aroma::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'code', 'name', 'gender'])
+            ->map(fn (Aroma $a) => [...$a->only(['id', 'code', 'name', 'gender']), 'grams' => round((float) ($grams[$a->id] ?? 0), 2)]);
     }
 
     private function paymentMethods()

@@ -6,6 +6,7 @@ use App\Models\Aroma;
 use App\Models\Branch;
 use App\Models\BranchStock;
 use App\Models\CashClosing;
+use App\Models\FragranceBottle;
 use App\Models\InventoryMovement;
 use App\Models\PaymentMethod;
 use App\Models\Product;
@@ -56,7 +57,14 @@ class PosWorkflowTest extends TestCase
         $this->vendedorCentro = $this->user('vendedor', $this->centro->id);
 
         $this->carlos = Product::where('name', 'C. 70ML')->first();
-        $this->carlos->update(['price' => 350]);
+        $this->carlos->update(['price' => 350, 'fragrance_grams' => 20]);
+
+        // Sin stock de fragancia no se puede vender nada que lleve fragancia.
+        foreach ([$this->matriz, $this->centro] as $branch) {
+            foreach (['M1092', 'F1283'] as $code) {
+                FragranceBottle::create(['branch_id' => $branch->id, 'aroma_id' => Aroma::where('code', $code)->value('id'), 'location' => 'nuevos', 'grams' => 1000]);
+            }
+        }
     }
 
     private function user(string $role, ?int $branchId): User
@@ -159,7 +167,7 @@ class PosWorkflowTest extends TestCase
     public function test_relleno_se_vende_sin_inventario(): void
     {
         $relleno = Product::where('name', 'RELLENO 60ML')->first();
-        $relleno->update(['price' => 188]);
+        $relleno->update(['price' => 188, 'fragrance_grams' => 30]);
         $this->assertFalse($relleno->track_stock);
 
         $this->actingAs($this->vendedor)->post('/admin/pos', [
@@ -441,7 +449,7 @@ class PosWorkflowTest extends TestCase
         foreach (['/admin/dashboard', '/admin/pos', '/admin/sales', "/admin/sales/{$sale->id}", "/admin/sales/{$sale->id}/ticket",
             '/admin/cancellations', '/admin/closings', '/admin/closings/create', '/admin/inventory', '/admin/inventory/movements',
             '/admin/inventory/entry', '/admin/transfers', '/admin/transfers/create', '/admin/reports/export', '/admin/dashboard?from=2026-12-01&to=2026-12-31',
-            '/admin/products', '/admin/products/create', '/admin/fragancias', '/admin/fragancias/create', "/admin/products/{$this->carlos->id}/edit", '/admin/users', '/admin/users/create', '/admin/branches'] as $url) {
+            '/admin/products', '/admin/products/create', '/admin/inventario-fragancias', '/admin/fragancias/create', "/admin/products/{$this->carlos->id}/edit", '/admin/users', '/admin/users/create', '/admin/branches'] as $url) {
             $this->actingAs($this->super)->get($url)->assertOk();
         }
 

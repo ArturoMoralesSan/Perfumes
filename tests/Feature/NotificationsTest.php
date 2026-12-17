@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Aroma;
 use App\Models\Branch;
+use App\Models\FragranceBottle;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\Sale;
@@ -38,12 +39,14 @@ class NotificationsTest extends TestCase
         $this->seed([RolesAndPermissionsSeeder::class, PaymentMethodSeeder::class, PerfumeCatalogSeeder::class, AromaSeeder::class]);
 
         $this->matriz = Branch::where('slug', 'matriz')->first();
+        // Stock de fragancia para poder vender con EROS.
+        FragranceBottle::create(['branch_id' => $this->matriz->id, 'aroma_id' => Aroma::where('code', 'M1092')->value('id'), 'location' => 'nuevos', 'grams' => 1000]);
         $this->super = $this->user('SuperAdmin', null);
         $this->encargado = $this->user('encargado', $this->matriz->id);
         $this->vendedor = $this->user('vendedor', $this->matriz->id);
 
         $this->carlos = Product::where('name', 'C. 70ML')->first();
-        $this->carlos->update(['price' => 100, 'min_stock' => 3]);
+        $this->carlos->update(['price' => 100, 'min_stock' => 3, 'fragrance_grams' => 20]);
 
         $this->actingAs($this->super)->post('/admin/inventory/entry', [
             'branch_id' => $this->matriz->id,

@@ -32,11 +32,11 @@ class MenuSeeder extends Seeder
 
         $this->menu('Inventario', 'Boxes', 3, [
             ['Existencias', 'Package', 'admin.inventory.index', 'inventory.view'],
+            ['Fragancias', 'Droplets', 'admin.fragrance-stock.index', 'inventory.view'],
             ['Entradas y ajustes', 'PackagePlus', 'admin.inventory.entry', 'inventory.entry'],
             ['Movimientos', 'History', 'admin.inventory.movements', 'inventory.movements'],
             ['Traspasos', 'ArrowLeftRight', 'admin.transfers.index', 'transfers.view'],
             ['Productos / envases', 'SprayCan', 'admin.products.index', 'products.view'],
-            ['Fragancias', 'Droplets', 'admin.aromas.index', 'fragancias.view'],
         ]);
 
         $this->menu('Administración', 'Settings', 4, [

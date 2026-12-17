@@ -125,7 +125,7 @@ class ProductController extends Controller
 
     private function validated(Request $request, ?Product $product = null): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'code' => ['nullable', 'string', 'max:50', Rule::unique('products', 'code')->ignore($product?->id)],
             'name' => ['required', 'string', 'max:255'],
             'category' => ['nullable', 'string', 'max:100'],
@@ -133,10 +133,23 @@ class ProductController extends Controller
             'price' => ['required', 'numeric', 'min:0'],
             'min_stock' => ['required', 'integer', 'min:0'],
             'is_refillable' => ['boolean'],
+            // Rellenable (salvo los que se venden por gramo): gramos de fragancia obligatorios.
+            'fragrance_grams' => [
+                Rule::requiredIf(fn () => $request->boolean('is_refillable') && $request->input('unit') !== 'g'),
+                'nullable', 'numeric', 'max:10000',
+                Rule::when($request->boolean('is_refillable') && $request->input('unit') !== 'g', ['gt:0'], ['min:0']),
+            ],
             'track_stock' => ['boolean'],
             'description' => ['nullable', 'string', 'max:2000'],
             'is_active' => ['boolean'],
+        ], [
+            'fragrance_grams.required' => 'Escribe los gramos de fragancia que lleva cada pieza.',
+            'fragrance_grams.gt' => 'Un producto rellenable debe llevar más de 0 g de fragancia.',
         ]);
+
+        $data['fragrance_grams'] = (float) ($data['fragrance_grams'] ?? 0);
+
+        return $data;
     }
 
     private function categories()

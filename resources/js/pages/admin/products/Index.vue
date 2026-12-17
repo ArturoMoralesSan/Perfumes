@@ -75,6 +75,7 @@ const destroy = async (p: any) => {
                             <th>Categoría</th>
                             <th>Unidad</th>
                             <th class="center">Rellenable</th>
+                            <th class="num">Gramos de fragancia</th>
                             <th class="num">Precio</th>
                             <th class="num">Stock mínimo</th>
                             <th class="num">Existencia total</th>
@@ -98,6 +99,12 @@ const destroy = async (p: any) => {
                                 <div class="muted">{{ p.is_refillable ? 'Sí' : 'No (cerrado)' }}</div>
                             </td>
                             <td class="num">
+                                <template v-if="!p.is_refillable">—</template>
+                                <span v-else-if="p.unit === 'g'" class="muted">1 g por gramo</span>
+                                <span v-else-if="Number(p.fragrance_grams) > 0">{{ Number(p.fragrance_grams) }} g c/u</span>
+                                <span v-else class="badge badge-red" title="No descuenta gramos del inventario de fragancias hasta capturarlo">Sin capturar</span>
+                            </td>
+                            <td class="num">
                                 <span v-if="Number(p.price) > 0">{{ money(p.price) }}</span>
                                 <span v-else class="badge badge-red">Sin precio</span>
                             </td>
@@ -114,7 +121,7 @@ const destroy = async (p: any) => {
                                 <button type="button" class="admin-btn admin-btn-secondary btn-sm" style="margin-left: 4px" @click="destroy(p)"><Trash2 :size="13" /></button>
                             </td>
                         </tr>
-                        <tr v-if="!products.data.length"><td colspan="10" class="tbl-empty-cell"><EmptyState :icon="Package" text="No hay productos" sub="Los productos del catálogo aparecerán aquí." /></td></tr>
+                        <tr v-if="!products.data.length"><td colspan="11" class="tbl-empty-cell"><EmptyState :icon="Package" text="No hay productos" sub="Los productos del catálogo aparecerán aquí." /></td></tr>
                     </tbody>
                 </table>
             </div>

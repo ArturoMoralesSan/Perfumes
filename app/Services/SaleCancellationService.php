@@ -12,10 +12,10 @@ use RuntimeException;
 
 class SaleCancellationService
 {
-    public function __construct(private InventoryService $inventory) {}
+    public function __construct(private InventoryService $inventory, private FragranceStockService $fragrances) {}
 
     /**
-     * Aprueba la solicitud: cancela la venta y regresa las piezas al inventario.
+     * Aprueba la solicitud: cancela la venta y regresa las piezas y los gramos de fragancia al inventario.
      */
     public function approve(SaleCancellationRequest $request, int $reviewerId, ?string $notes = null): void
     {
@@ -47,6 +47,9 @@ class SaleCancellationService
                         location: 'vitrina', // la pieza regresa a la vitrina
                     );
                 }
+
+                // Los gramos de fragancia regresan a los frascos de donde salieron.
+                $this->fragrances->restore($sale, "Cancelación de venta {$sale->folio}", $reviewerId);
             }
 
             $sale->update([

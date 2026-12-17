@@ -14,6 +14,7 @@ class DatabaseSeeder extends Seeder
             PaymentMethodSeeder::class,
             PerfumeCatalogSeeder::class,
             AromaSeeder::class,
+            FragranceInventorySeeder::class,
             UserSeeder::class,
         ]);
     }

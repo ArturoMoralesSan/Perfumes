@@ -39,6 +39,7 @@ import {
     ScanBarcode,
     SprayCan,
     Droplets,
+    FlaskConical,
     Smartphone,
     Map as MapIcon,
 } from '@lucide/vue';
@@ -129,6 +130,7 @@ const icons: Record<string, LucideIcon> = {
     ScanBarcode,
     SprayCan,
     Droplets,
+    FlaskConical,
     Smartphone,
 };
 

@@ -19,6 +19,7 @@ class Product extends Model
         'category',
         'unit',
         'is_refillable',
+        'fragrance_grams',
         'track_stock',
         'image',
         'type',
@@ -36,6 +37,7 @@ class Product extends Model
         'min_stock' => 'integer',
         'is_active' => 'boolean',
         'is_refillable' => 'boolean',
+        'fragrance_grams' => 'float',
         'track_stock' => 'boolean',
     ];
 

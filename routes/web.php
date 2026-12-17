@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AromaController;
 use App\Http\Controllers\Admin\BranchController;
 use App\Http\Controllers\Admin\CancellationRequestController;
 use App\Http\Controllers\Admin\CashClosingController;
+use App\Http\Controllers\Admin\FragranceInventoryController;
 use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\PaymentMethodController;
@@ -145,6 +146,17 @@ Route::middleware(['auth', 'verified'])
             ->middleware('permission:inventory.entry');
 
         /*
+        | Inventario de fragancias (frascos y gramos)
+        */
+        Route::get('inventario-fragancias', [FragranceInventoryController::class, 'index'])
+            ->name('fragrance-stock.index')
+            ->middleware('permission:inventory.view');
+
+        Route::get('inventario-fragancias/movimientos', [FragranceInventoryController::class, 'movements'])
+            ->name('fragrance-stock.movements')
+            ->middleware('permission:inventory.movements');
+
+        /*
         | Traspasos entre sucursales
         */
         Route::get('transfers', [StockTransferController::class, 'index'])
@@ -202,8 +214,7 @@ Route::middleware(['auth', 'verified'])
         Route::resource('fragancias', AromaController::class)
             ->names('aromas')
             ->parameters(['fragancias' => 'aroma'])
-            ->except(['show'])
-            ->middlewareFor('index', 'permission:fragancias.view')
+            ->except(['index', 'show'])
             ->middlewareFor(['create', 'store'], 'permission:fragancias.create')
             ->middlewareFor(['edit', 'update'], 'permission:fragancias.edit')
             ->middlewareFor('destroy', 'permission:fragancias.delete');

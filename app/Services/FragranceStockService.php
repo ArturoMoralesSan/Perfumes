@@ -1,0 +1,203 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Aroma;
+use App\Models\FragranceBottle;
+use App\Models\FragranceMovement;
+use App\Models\Product;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+
+/**
+ * Gramos de fragancia por sucursal, guardados frasco por frasco.
+ * Único punto donde cambian los gramos de un frasco; cada cambio deja un movimiento.
+ * Debe llamarse dentro de una transacción.
+ */
+class FragranceStockService
+{
+    /**
+     * Gramos de fragancia que lleva una línea de venta.
+     * Productos en gramos: la cantidad. Resto: gramos por pieza × piezas. Sin fragancia: 0.
+     */
+    public static function gramsFor(Product $product, int $quantity): float
+    {
+        if (! $product->is_refillable) {
+            return 0.0;
+        }
+
+        if ($product->unit === 'g') {
+            return (float) $quantity;
+        }
+
+        return round((float) $product->fragrance_grams * $quantity, 2);
+    }
+
+    /** Gramos disponibles de una fragancia en la sucursal. */
+    public function available(int $branchId, int $aromaId): float
+    {
+        return round((float) FragranceBottle::query()
+            ->where('branch_id', $branchId)
+            ->where('aroma_id', $aromaId)
+            ->sum('grams'), 2);
+    }
+
+    /**
+     * Descuenta gramos de los frascos de la fragancia.
+     * Se vacían primero los frascos con menos gramos (los que ya están abiertos);
+     * si uno no alcanza, se completa con el siguiente.
+     * Con 0 g (producto sin gramos capturados) no descuenta, pero la fragancia debe tener stock.
+     */
+    public function consume(int $branchId, int $aromaId, float $grams, ?Model $reference = null, ?string $notes = null, ?int $userId = null): void
+    {
+        $this->ensureTransaction();
+        $grams = max(round($grams, 2), 0.0);
+
+        $bottles = FragranceBottle::query()
+            ->where('branch_id', $branchId)
+            ->where('aroma_id', $aromaId)
+            ->where('grams', '>', 0)
+            ->orderBy('grams')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        $available = round($bottles->sum('grams'), 2);
+
+        if ($available + 0.001 < max($grams, 0.01)) {
+            $aroma = Aroma::find($aromaId);
+
+            throw new RuntimeException($grams > 0
+                ? sprintf('No se puede rellenar con %s %s por falta de stock: hay %s g y se necesitan %s g.', $aroma?->code, $aroma?->name, self::format($available), self::format($grams))
+                : sprintf('No se puede rellenar con %s %s: no hay stock de esta fragancia.', $aroma?->code, $aroma?->name));
+        }
+
+        $pending = $grams;
+
+        foreach ($bottles as $bottle) {
+            if ($pending <= 0) {
+                break;
+            }
+
+            $take = round(min($bottle->grams, $pending), 2);
+            $this->change($bottle, -$take, 'venta', $reference, $notes, $userId);
+            $pending = round($pending - $take, 2);
+        }
+    }
+
+    /**
+     * Regresa a cada frasco los gramos que se le descontaron por una venta (cancelación).
+     */
+    public function restore(Model $reference, ?string $notes = null, ?int $userId = null): void
+    {
+        $this->ensureTransaction();
+
+        $sold = FragranceMovement::query()
+            ->where('reference_type', $reference->getMorphClass())
+            ->where('reference_id', $reference->getKey())
+            ->where('type', 'venta')
+            ->get();
+
+        foreach ($sold as $movement) {
+            $bottle = $movement->fragrance_bottle_id
+                ? FragranceBottle::query()->lockForUpdate()->find($movement->fragrance_bottle_id)
+                : null;
+
+            // Si el frasco ya se dio de baja, los gramos vuelven a uno nuevo en la misma sucursal.
+            $bottle ??= FragranceBottle::create([
+                'branch_id' => $movement->branch_id,
+                'aroma_id' => $movement->aroma_id,
+                'location' => 'nuevos',
+                'grams' => 0,
+                'notes' => 'Creado por cancelación',
+            ]);
+
+            $this->change($bottle, abs($movement->grams), 'cancelacion', $reference, $notes, $userId);
+        }
+    }
+
+    /** Frasco nuevo con sus gramos. */
+    public function addBottle(int $branchId, int $aromaId, string $location, float $grams, ?string $notes, ?int $userId): FragranceBottle
+    {
+        $this->ensureTransaction();
+
+        $bottle = FragranceBottle::create([
+            'branch_id' => $branchId,
+            'aroma_id' => $aromaId,
+            'location' => $location,
+            'grams' => 0,
+            'notes' => $notes,
+        ]);
+
+        if ($grams > 0) {
+            $this->change($bottle, $grams, 'entrada', null, 'Frasco nuevo', $userId);
+        }
+
+        return $bottle;
+    }
+
+    /** Deja el frasco con los gramos pesados en la báscula. */
+    public function setGrams(FragranceBottle $bottle, float $grams, ?string $notes, ?int $userId): void
+    {
+        $this->ensureTransaction();
+        $bottle = FragranceBottle::query()->lockForUpdate()->findOrFail($bottle->id);
+        $diff = round($grams - $bottle->grams, 2);
+
+        if (abs($diff) >= 0.01) {
+            $this->change($bottle, $diff, 'ajuste', null, $notes, $userId);
+        }
+    }
+
+    /** Da de baja el frasco (vacío o perdido): sus gramos salen del inventario. */
+    public function removeBottle(FragranceBottle $bottle, ?int $userId): void
+    {
+        $this->ensureTransaction();
+        $bottle = FragranceBottle::query()->lockForUpdate()->findOrFail($bottle->id);
+
+        $this->change($bottle, -$bottle->grams, 'baja', null, 'Frasco dado de baja', $userId, force: true);
+        $bottle->delete();
+    }
+
+    public static function format(float $grams): string
+    {
+        return rtrim(rtrim(number_format($grams, 2, '.', ','), '0'), '.');
+    }
+
+    private function change(FragranceBottle $bottle, float $grams, string $type, ?Model $reference, ?string $notes, ?int $userId, bool $force = false): void
+    {
+        $before = round((float) $bottle->grams, 2);
+        $after = round($before + $grams, 2);
+
+        if ($after < 0) {
+            throw new RuntimeException('Un frasco no puede quedar con gramos negativos.');
+        }
+
+        $bottle->update(['grams' => $after]);
+
+        if (abs($grams) < 0.001 && ! $force) {
+            return;
+        }
+
+        FragranceMovement::create([
+            'branch_id' => $bottle->branch_id,
+            'aroma_id' => $bottle->aroma_id,
+            'fragrance_bottle_id' => $bottle->id,
+            'user_id' => $userId,
+            'type' => $type,
+            'grams' => round($grams, 2),
+            'grams_before' => $before,
+            'grams_after' => $after,
+            'reference_type' => $reference?->getMorphClass(),
+            'reference_id' => $reference?->getKey(),
+            'notes' => $notes,
+        ]);
+    }
+
+    private function ensureTransaction(): void
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new RuntimeException('FragranceStockService debe ejecutarse dentro de una transacción.');
+        }
+    }
+}
