@@ -1,3 +1,14 @@
+@php
+    $dias = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+    $meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    $fecha = $sale->sold_at
+        ? $dias[$sale->sold_at->dayOfWeek].', '.$meses[$sale->sold_at->month - 1].' '.$sale->sold_at->format('j, Y g:i:s').' '.($sale->sold_at->format('A') === 'AM' ? 'a.m.' : 'p.m.')
+        : '';
+    $branch = $sale->branch;
+    $lugar = collect([$branch?->name, $branch?->city])->filter()->unique()->implode(' ');
+    $money = fn ($v) => '$'.number_format((float) $v, 2);
+    $pagado = $sale->payments->sum('amount');
+@endphp
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -8,69 +19,80 @@
         @page { size: 80mm auto; margin: 0; }
         * { box-sizing: border-box; }
         html, body { background: #fff; }
-        body { width: 72mm; margin: 0 auto; padding: 3mm 0 10mm; font: 12px/1.35 'Courier New', monospace; font-weight: 600; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        h1 { margin: 0; font-size: 15px; text-align: center; }
-        .c { text-align: center; }
-        .r { text-align: right; }
-        hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+        body { width: 72mm; margin: 0 auto; padding: 4mm 1mm 12mm; font: 12.5px/1.4 Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .logo { text-align: center; margin-bottom: 4mm; }
+        .logo img { width: 42mm; height: auto; filter: grayscale(1) brightness(.6) contrast(6); /* negro sólido + letras blancas en térmica */ }
+        .head div { margin: 0; }
+        .cancel { border: 2px solid #000; padding: 4px; margin: 8px 0; font-weight: bold; text-align: center; }
         table { width: 100%; border-collapse: collapse; }
-        td { vertical-align: top; padding: 1px 0; }
-        .tot td { font-weight: bold; font-size: 14px; }
-        .cancel { border: 2px solid #000; padding: 4px; margin: 6px 0; font-weight: bold; text-align: center; }
+        td, th { vertical-align: top; padding: 1px 0; font-weight: normal; }
+        .items { margin-top: 5mm; }
+        .items th { text-align: left; font-weight: bold; padding-bottom: 2px; }
+        .items .cant { width: 10mm; }
+        .items .val { width: 18mm; text-align: right; }
+        .items .aroma { font-size: 11px; }
+        .totals { margin-top: 2mm; }
+        .totals td:first-child { text-align: right; padding-right: 4mm; }
+        .totals td:last-child { width: 18mm; text-align: right; }
+        .totals .tot td { font-weight: bold; }
+        .totals .ref td { font-size: 10.5px; }
+        .thanks { margin-top: 5mm; text-align: center; }
         .actions { margin-top: 12px; text-align: center; }
         @media print { .actions { display: none; } }
     </style>
 </head>
 <body>
-    <h1>{{ $appName }}</h1>
-    <div class="c">{{ $sale->branch?->name }}</div>
-    @if ($sale->branch?->phone)
-        <div class="c">Tel. {{ $sale->branch->phone }}</div>
-    @endif
-    <hr>
-    <div>Folio: <strong>{{ $sale->folio }}</strong></div>
-    <div>Fecha: {{ $sale->sold_at?->format('d/m/Y H:i') }}</div>
-    <div>Vendedor: {{ $sale->seller?->name }}</div>
-    @if ($sale->customer_name)
-        <div>Cliente: {{ $sale->customer_name }}</div>
-    @endif
+    <div class="logo"><img src="{{ asset('images/brand/perfumes-europeos.png') }}" alt="{{ $appName }}"></div>
+
+    <div class="head">
+        <div>{{ $appName }}</div>
+        @if ($lugar)<div>{{ $lugar }}</div>@endif
+        <div>Orden - {{ $sale->folio }}</div>
+        <div>{{ $fecha }}</div>
+        <div>Vendedor: {{ $sale->seller?->name }}</div>
+        @if ($sale->customer_name)<div>Cliente: {{ $sale->customer_name }}</div>@endif
+    </div>
+
     @if ($sale->status === 'cancelled')
         <div class="cancel">VENTA CANCELADA</div>
     @endif
-    <hr>
-    <table>
-        @foreach ($sale->items as $item)
-            <tr><td colspan="2">{{ $item->product?->name }}@if ($item->aroma) <br>&nbsp;&nbsp;{{ $item->aroma->code }} {{ $item->aroma->name }}@endif</td></tr>
-            <tr>
-                <td>{{ $item->quantity }} x ${{ number_format($item->unit_price, 2) }}</td>
-                <td class="r">${{ number_format($item->subtotal, 2) }}</td>
-            </tr>
-        @endforeach
+
+    <table class="items">
+        <thead>
+            <tr><th class="cant">Cant</th><th>Descripción</th><th class="val">Valor</th></tr>
+        </thead>
+        <tbody>
+            @foreach ($sale->items as $item)
+                <tr>
+                    <td class="cant">{{ rtrim(rtrim(number_format((float) $item->quantity, 2), '0'), '.') }}</td>
+                    <td>
+                        {{ $item->product?->name }}
+                        @if ($item->aroma)<div class="aroma">{{ $item->aroma->code }} {{ $item->aroma->name }}</div>@endif
+                    </td>
+                    <td class="val">{{ $money($item->subtotal) }}</td>
+                </tr>
+            @endforeach
+        </tbody>
     </table>
-    <hr>
-    <table>
-        <tr><td>Piezas</td><td class="r">{{ $sale->items->sum('quantity') }}</td></tr>
-        <tr><td>Subtotal</td><td class="r">${{ number_format($sale->subtotal, 2) }}</td></tr>
+
+    <table class="totals">
+        <tr><td>Subtotal</td><td>{{ $money($sale->subtotal) }}</td></tr>
         @if ($sale->discount > 0)
-            <tr><td>Descuento</td><td class="r">-${{ number_format($sale->discount, 2) }}</td></tr>
+            <tr><td>Descuento</td><td>-{{ $money($sale->discount) }}</td></tr>
         @endif
-        <tr class="tot"><td>TOTAL</td><td class="r">${{ number_format($sale->total, 2) }}</td></tr>
-    </table>
-    <hr>
-    <table>
+        <tr class="tot"><td>Total a pagar</td><td>{{ $money($sale->total) }}</td></tr>
         @foreach ($sale->payments as $payment)
-            <tr><td>{{ $payment->paymentMethod?->name }}</td><td class="r">${{ number_format($payment->amount, 2) }}</td></tr>
+            <tr><td>{{ $payment->paymentMethod?->name }}</td><td>{{ $money($payment->amount) }}</td></tr>
             @if ($payment->reference)
-                <tr><td colspan="2" style="font-size: 10px">&nbsp;&nbsp;Ref. {{ $payment->reference }}</td></tr>
+                <tr class="ref"><td>Ref. {{ $payment->reference }}</td><td></td></tr>
             @endif
         @endforeach
-        @if ($sale->cash_received !== null)
-            <tr><td>Efectivo recibido</td><td class="r">${{ number_format($sale->cash_received, 2) }}</td></tr>
-            <tr><td>Cambio</td><td class="r">${{ number_format($sale->change_given, 2) }}</td></tr>
-        @endif
+        <tr><td>Total pagado</td><td>{{ $money($pagado + (float) ($sale->change_given ?? 0)) }}</td></tr>
+        <tr><td>Cambio</td><td>{{ $money($sale->change_given ?? 0) }}</td></tr>
     </table>
-    <hr>
-    <div class="c">¡Gracias por su compra!</div>
+
+    <div class="thanks">¡Gracias por su compra!</div>
+
     <div class="actions"><button onclick="window.print()">Imprimir</button></div>
     <script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));</script>
 </body>
