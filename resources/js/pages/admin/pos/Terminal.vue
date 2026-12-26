@@ -131,6 +131,9 @@ const unitPrice = (l: CartLine): number => (l.gift ? 0 : l.product.price);
 /** El siguiente producto que se agregue va de obsequio (se apaga solo al agregarlo, para no regalar de más). */
 const giftMode = ref(false);
 
+/** Va de obsequio si se activó el botón o si el producto no tiene precio (ej. muestras). */
+const goesAsGift = (p: Product): boolean => props.canGift && (giftMode.value || p.price <= 0);
+
 /** Piezas que aún se pueden vender (Infinity si el producto no lleva inventario). */
 const available = (product: Product): number => (product.track_stock ? (product.stock ?? 0) - inCart(product.id) : Infinity);
 
@@ -178,9 +181,7 @@ const addLine = (product: Product, aroma: Aroma | null, qty = 1, gift = false): 
     errorMsg.value = null;
 
     if (!gift && product.price <= 0) {
-        errorMsg.value = props.canGift
-            ? `"${product.name}" no tiene precio. Para darlo gratis activa "Agregar como obsequio".`
-            : `"${product.name}" no tiene precio. Captúralo en Inventario › Productos.`;
+        errorMsg.value = `"${product.name}" no tiene precio. Captúralo en Inventario › Productos.`;
 
         return false;
     }
@@ -229,7 +230,7 @@ const add = (product: Product): void => {
         return;
     }
 
-    if (addLine(product, null, 1, giftMode.value)) {
+    if (addLine(product, null, 1, goesAsGift(product))) {
         giftMode.value = false;
     }
 };
@@ -416,7 +417,7 @@ const confirmPicker = (): void => {
     }
 
     const qty = Math.max(1, Math.floor(Number(pickerQty.value) || 1));
-    const gift = giftMode.value;
+    const gift = goesAsGift(product);
     const grams = gift ? 0 : Math.floor(Number(extraGrams.value) || 0);
     const extra = grams > 0 && gramsProduct.value && !isGrams.value ? gramsFor(gramsProduct.value, grams) : 0;
 
@@ -707,7 +708,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                         :key="p.id"
                         type="button"
                         class="pos-card"
-                        :class="{ disabled: available(p) <= 0 || (p.price <= 0 && !giftMode) || missingGrams(p), selected: inCart(p.id) > 0 }"
+                        :class="{ disabled: available(p) <= 0 || (p.price <= 0 && !goesAsGift(p)) || missingGrams(p), selected: inCart(p.id) > 0 }"
                         @click="add(p)"
                     >
                         <span class="pos-card-code">
@@ -715,7 +716,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                             <span class="pos-kind" :class="{ sealed: !p.is_refillable }">{{ p.is_refillable ? 'Rellenable' : 'Cerrado' }}</span>
                         </span>
                         <span class="pos-card-name">{{ p.name }}</span>
-                        <span class="pos-card-price">{{ giftMode ? 'Obsequio' : p.price > 0 ? money(p.price) : 'Sin precio' }}{{ p.unit === 'g' && !giftMode ? ' /g' : '' }}</span>
+                        <span class="pos-card-price">{{ goesAsGift(p) ? 'Obsequio $0' : p.price > 0 ? money(p.price) : 'Sin precio' }}{{ p.unit === 'g' && !goesAsGift(p) ? ' /g' : '' }}</span>
                         <span v-if="p.track_stock" class="pos-card-stock" :class="{ low: available(p) <= 0 }">
                             Exist.: {{ available(p) }} {{ p.unit }}<template v-if="p.showcase !== null"> · vitrina {{ p.showcase }}</template>
                         </span>
@@ -902,7 +903,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
             <div class="aroma-modal">
                 <div class="aroma-head">
                     <div>
-                        <p class="admin-page-eyebrow" style="margin: 0">{{ picker.line ? 'Cambiar fragancia' : giftMode ? 'Obsequio · fragancia para' : 'Fragancia para' }}</p>
+                        <p class="admin-page-eyebrow" style="margin: 0">{{ picker.line ? 'Cambiar fragancia' : goesAsGift(picker.product) ? 'Obsequio · fragancia para' : 'Fragancia para' }}</p>
                         <strong>{{ picker.product.name }}</strong>
                     </div>
                     <button type="button" class="pos-clear" @click="cancelPicker">Cerrar</button>
@@ -950,7 +951,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                         <span>{{ isGrams ? 'Gramos' : 'Piezas' }}</span>
                         <input v-model.number="pickerQty" type="number" min="1" class="admin-form-input" @keydown.enter.prevent="confirmPicker" />
                     </label>
-                    <label v-if="!isGrams && gramsProduct && !giftMode" class="pos-field">
+                    <label v-if="!isGrams && gramsProduct && !goesAsGift(picker.product)" class="pos-field">
                         <span>Gramos extras ({{ money(gramsProduct.price) }}/g)</span>
                         <input v-model.number="extraGrams" type="number" min="0" class="admin-form-input" placeholder="0" @keydown.enter.prevent="confirmPicker" />
                     </label>
