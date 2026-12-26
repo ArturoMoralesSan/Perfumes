@@ -5,6 +5,7 @@ import { computed } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
 import EmptyState from '@/components/pos/EmptyState.vue';
+import GiftsPanel from '@/components/pos/GiftsPanel.vue';
 import { dateOnly, money } from '@/lib/pos';
 import admin from '@/routes/admin';
 
@@ -139,6 +140,8 @@ const submit = () =>
                     </tbody>
                 </table>
             </div>
+
+            <GiftsPanel :gifts="summary.gifts" />
         </template>
     </div>
 </template>

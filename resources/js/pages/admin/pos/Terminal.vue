@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { Banknote, Check, CreditCard, Landmark, Minus, Plus, Search, ShoppingCart, Trash2, Wallet } from 'lucide-vue-next';
+import { Banknote, Check, CreditCard, Gift, Landmark, Minus, Plus, Search, ShoppingCart, Trash2, Wallet } from 'lucide-vue-next';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 import { money } from '@/lib/pos';
@@ -41,6 +41,9 @@ interface CartLine {
     product: Product;
     aroma: Aroma | null;
     quantity: number;
+    /** Obsequio: va en $0 pero descuenta inventario y fragancia. */
+    gift: boolean;
+    giftReason: string;
 }
 
 interface PaymentLine {
@@ -59,6 +62,7 @@ const props = defineProps<{
     sellers: { id: number; name: string }[];
     canChooseSeller: boolean;
     canDiscount: boolean;
+    canGift: boolean;
     closedToday: boolean;
     currentUserId: number;
 }>();
@@ -122,7 +126,10 @@ const inCart = (id: number): number =>
 
 const gramsProduct = computed(() => props.products.find((p) => p.unit === 'g') ?? null);
 
-const unitPrice = (l: CartLine): number => l.product.price;
+const unitPrice = (l: CartLine): number => (l.gift ? 0 : l.product.price);
+
+/** El siguiente producto que se agregue va de obsequio (se apaga solo al agregarlo, para no regalar de más). */
+const giftMode = ref(false);
 
 /** Piezas que aún se pueden vender (Infinity si el producto no lleva inventario). */
 const available = (product: Product): number => (product.track_stock ? (product.stock ?? 0) - inCart(product.id) : Infinity);
@@ -167,11 +174,13 @@ const gramsShortage = (aroma: Aroma | null, needed: number, except: CartLine | n
         : `No se puede rellenar con ${aroma.code} · ${aroma.name}: no hay stock de esta fragancia.`;
 };
 
-const addLine = (product: Product, aroma: Aroma | null, qty = 1): boolean => {
+const addLine = (product: Product, aroma: Aroma | null, qty = 1, gift = false): boolean => {
     errorMsg.value = null;
 
-    if (product.price <= 0) {
-        errorMsg.value = `"${product.name}" no tiene precio. Captúralo en Inventario › Productos.`;
+    if (!gift && product.price <= 0) {
+        errorMsg.value = props.canGift
+            ? `"${product.name}" no tiene precio. Para darlo gratis activa "Agregar como obsequio".`
+            : `"${product.name}" no tiene precio. Captúralo en Inventario › Productos.`;
 
         return false;
     }
@@ -190,12 +199,12 @@ const addLine = (product: Product, aroma: Aroma | null, qty = 1): boolean => {
         return false;
     }
 
-    const line = cart.value.find((l) => l.product.id === product.id && (l.aroma?.id ?? null) === (aroma?.id ?? null));
+    const line = cart.value.find((l) => l.product.id === product.id && (l.aroma?.id ?? null) === (aroma?.id ?? null) && l.gift === gift);
 
     if (line) {
         line.quantity += qty;
     } else {
-        cart.value.push({ product, aroma, quantity: qty });
+        cart.value.push({ product, aroma, quantity: qty, gift, giftReason: '' });
     }
 
     return true;
@@ -218,11 +227,30 @@ const add = (product: Product): void => {
         return;
     }
 
-    addLine(product, null);
+    if (addLine(product, null, 1, giftMode.value)) {
+        giftMode.value = false;
+    }
 };
 
 const increment = (line: CartLine): void => {
-    addLine(line.product, line.aroma, 1);
+    addLine(line.product, line.aroma, 1, line.gift);
+};
+
+/** Marca o desmarca una línea como obsequio (si ya hay otra igual, se juntan). */
+const toggleGift = (line: CartLine): void => {
+    errorMsg.value = null;
+    const gift = !line.gift;
+    const twin = cart.value.find((l) => l !== line && l.product.id === line.product.id && l.aroma?.id === line.aroma?.id && l.gift === gift);
+
+    if (twin) {
+        twin.quantity += line.quantity;
+        remove(line);
+
+        return;
+    }
+
+    line.gift = gift;
+    line.giftReason = '';
 };
 
 const setQty = (line: CartLine, qty: number): void => {
@@ -366,7 +394,8 @@ const confirmPicker = (): void => {
     }
 
     const qty = Math.max(1, Math.floor(Number(pickerQty.value) || 1));
-    const grams = Math.floor(Number(extraGrams.value) || 0);
+    const gift = giftMode.value;
+    const grams = gift ? 0 : Math.floor(Number(extraGrams.value) || 0);
     const extra = grams > 0 && gramsProduct.value && !isGrams.value ? gramsFor(gramsProduct.value, grams) : 0;
 
     // Revisa juntos la pieza y los gramos extras antes de agregar cualquiera de los dos.
@@ -378,9 +407,11 @@ const confirmPicker = (): void => {
         return;
     }
 
-    if (!addLine(product, aroma, qty)) {
+    if (!addLine(product, aroma, qty, gift)) {
         return;
     }
+
+    giftMode.value = false;
 
     if (grams > 0 && gramsProduct.value && !isGrams.value) {
         addLine(gramsProduct.value, aroma, grams);
@@ -531,7 +562,7 @@ const canSubmit = computed(
     () =>
         !props.closedToday &&
         cart.value.length > 0 &&
-        payments.value.length > 0 &&
+        (total.value === 0 || payments.value.length > 0) &&
         Math.abs(remaining.value) < 0.01 &&
         !cashShort.value &&
         !missingCardReference.value &&
@@ -550,7 +581,7 @@ const submit = (): void => {
         discount: props.canDiscount ? Number(discount.value) || 0 : 0,
         notes: notes.value || null,
         cash_received: cashAmount.value > 0 ? Number(cashReceived.value || cashAmount.value) : null,
-        items: cart.value.map((l) => ({ product_id: l.product.id, aroma_id: l.aroma?.id ?? null, quantity: l.quantity })),
+        items: cart.value.map((l) => ({ product_id: l.product.id, aroma_id: l.aroma?.id ?? null, quantity: l.quantity, is_gift: l.gift, gift_reason: l.gift ? l.giftReason.trim() || null : null })),
         payments: payments.value
             .filter((p) => Number(p.amount) > 0)
             .map((p) => ({
@@ -572,6 +603,7 @@ const changeBranch = (event: Event): void => {
 
 const clearSale = (): void => {
     cart.value = [];
+    giftMode.value = false;
     payments.value = [];
     discount.value = 0;
     cashReceived.value = null;
@@ -641,13 +673,18 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                     </button>
                 </div>
 
+                <button v-if="canGift" type="button" class="pos-gift-mode" :class="{ active: giftMode }" :aria-pressed="giftMode" @click="giftMode = !giftMode">
+                    <Gift :size="16" />
+                    {{ giftMode ? 'Elige el producto que va de obsequio ($0)' : 'Agregar como obsequio' }}
+                </button>
+
                 <div class="pos-grid">
                     <button
                         v-for="p in filtered"
                         :key="p.id"
                         type="button"
                         class="pos-card"
-                        :class="{ disabled: available(p) <= 0 || p.price <= 0 || missingGrams(p), selected: inCart(p.id) > 0 }"
+                        :class="{ disabled: available(p) <= 0 || (p.price <= 0 && !giftMode) || missingGrams(p), selected: inCart(p.id) > 0 }"
                         @click="add(p)"
                     >
                         <span class="pos-card-code">
@@ -655,7 +692,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                             <span class="pos-kind" :class="{ sealed: !p.is_refillable }">{{ p.is_refillable ? 'Rellenable' : 'Cerrado' }}</span>
                         </span>
                         <span class="pos-card-name">{{ p.name }}</span>
-                        <span class="pos-card-price">{{ p.price > 0 ? money(p.price) : 'Sin precio' }}{{ p.unit === 'g' ? ' /g' : '' }}</span>
+                        <span class="pos-card-price">{{ giftMode ? 'Obsequio' : p.price > 0 ? money(p.price) : 'Sin precio' }}{{ p.unit === 'g' && !giftMode ? ' /g' : '' }}</span>
                         <span v-if="p.track_stock" class="pos-card-stock" :class="{ low: available(p) <= 0 }">
                             Exist.: {{ available(p) }} {{ p.unit }}<template v-if="p.showcase !== null"> · vitrina {{ p.showcase }}</template>
                         </span>
@@ -681,7 +718,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                 </div>
 
                 <div class="pos-lines">
-                    <div v-for="line in cart" :key="line.product.id + '-' + (line.aroma?.id ?? 0)" class="pos-line">
+                    <div v-for="line in cart" :key="line.product.id + '-' + (line.aroma?.id ?? 0) + (line.gift ? '-g' : '')" class="pos-line">
                         <div class="pos-line-info">
                             <strong>{{ line.product.name }}</strong>
                             <button v-if="line.product.is_refillable" type="button" class="pos-aroma" title="Cambiar fragancia" @click="openPicker(line.product, line)">
@@ -689,6 +726,18 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                             </button>
                             <span v-else class="pos-aroma empty">Producto cerrado</span>
                             <span class="muted">{{ money(unitPrice(line)) }} c/u<template v-if="line.aroma && gramsFor(line.product, line.quantity) > 0"> · {{ fmtGrams(gramsFor(line.product, line.quantity)) }} de fragancia</template></span>
+                            <button
+                                v-if="canGift && (!line.gift || line.product.price > 0)"
+                                type="button"
+                                class="pos-gift"
+                                :class="{ active: line.gift }"
+                                :title="line.gift ? 'Volver a cobrar este producto' : 'Dar gratis este producto'"
+                                @click="toggleGift(line)"
+                            >
+                                <Gift :size="11" /> {{ line.gift ? 'Obsequio · quitar' : 'Dar de obsequio' }}
+                            </button>
+                            <span v-else-if="line.gift" class="pos-gift active"><Gift :size="11" /> Obsequio</span>
+                            <input v-if="line.gift" v-model="line.giftReason" type="text" maxlength="255" class="pos-gift-reason" placeholder="Motivo (opcional)" />
                         </div>
                         <div class="pos-line-qty">
                             <button type="button" @click="line.quantity > 1 ? setQty(line, line.quantity - 1) : remove(line)">
@@ -736,7 +785,10 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                 </div>
 
                 <!-- PAGO -->
-                <div class="pos-section">
+                <div v-if="cart.length && total === 0" class="pos-section">
+                    <p class="pos-hint">El total es $0: no se pide forma de pago y el ticket sale en $0.</p>
+                </div>
+                <div v-else class="pos-section">
                     <span class="pos-label">Forma de pago</span>
 
                     <div class="pos-methods">
@@ -817,7 +869,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                 <div v-if="errorMsg" class="alert alert-error" style="margin: 0 14px 10px">{{ errorMsg }}</div>
 
                 <button type="button" class="pos-pay" :disabled="!canSubmit" @click="submit">
-                    {{ form.processing ? 'Registrando…' : `Cobrar ${money(total)}` }}
+                    {{ form.processing ? 'Registrando…' : cart.length && total === 0 ? 'Registrar sin cobro ($0)' : `Cobrar ${money(total)}` }}
                 </button>
             </aside>
         </div>
@@ -827,7 +879,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
             <div class="aroma-modal">
                 <div class="aroma-head">
                     <div>
-                        <p class="admin-page-eyebrow" style="margin: 0">{{ picker.line ? 'Cambiar fragancia' : 'Fragancia para' }}</p>
+                        <p class="admin-page-eyebrow" style="margin: 0">{{ picker.line ? 'Cambiar fragancia' : giftMode ? 'Obsequio · fragancia para' : 'Fragancia para' }}</p>
                         <strong>{{ picker.product.name }}</strong>
                     </div>
                     <button type="button" class="pos-clear" @click="closePicker">Cerrar</button>
@@ -875,7 +927,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                         <span>{{ isGrams ? 'Gramos' : 'Piezas' }}</span>
                         <input v-model.number="pickerQty" type="number" min="1" class="admin-form-input" @keydown.enter.prevent="confirmPicker" />
                     </label>
-                    <label v-if="!isGrams && gramsProduct" class="pos-field">
+                    <label v-if="!isGrams && gramsProduct && !giftMode" class="pos-field">
                         <span>Gramos extras ({{ money(gramsProduct.price) }}/g)</span>
                         <input v-model.number="extraGrams" type="number" min="0" class="admin-form-input" placeholder="0" @keydown.enter.prevent="confirmPicker" />
                     </label>
@@ -892,6 +944,56 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
 </template>
 
 <style scoped>
+.pos-gift-mode {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding: 9px 14px;
+    border: 1px dashed var(--sc-page-border);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--sc-page-text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.pos-gift-mode.active {
+    border: 1px solid #0f8a72;
+    background: var(--sc-page-green-light);
+    color: #0f8a72;
+}
+
+.pos-gift {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 4px;
+    margin-top: 3px;
+    padding: 2px 7px;
+    border: 1px solid var(--sc-page-border);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--sc-page-text-secondary);
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.pos-gift.active {
+    border-color: transparent;
+    background: var(--sc-page-green-light);
+    color: #0f8a72;
+}
+
+.pos-gift-reason {
+    width: 100%;
+    margin-top: 4px;
+    padding: 3px 7px;
+    border: 1px solid var(--sc-page-border);
+    border-radius: 6px;
+    font-size: 11px;
+}
+
 .pos-top {
     display: flex;
     align-items: flex-end;

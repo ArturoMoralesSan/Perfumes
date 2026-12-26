@@ -21,6 +21,7 @@ use Database\Seeders\PerfumeCatalogSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class PosWorkflowTest extends TestCase
@@ -279,6 +280,83 @@ class PosWorkflowTest extends TestCase
 
         $this->actingAs($this->super)->get('/admin/dashboard')
             ->assertInertia(fn ($page) => $page->where('byAroma.0.code', 'M1092')->where('byAroma.0.grams', 5));
+    }
+
+    /** Línea de muestra gratis: producto sin precio que lleva 5 g de fragancia por pieza. */
+    private function sampleLine(int $qty = 1, bool $gift = true): array
+    {
+        $muestra = Product::where('name', 'MUESTRA 25ML')->first();
+        $muestra->update(['price' => 0, 'is_refillable' => true, 'fragrance_grams' => 5, 'track_stock' => false]);
+
+        return ['product_id' => $muestra->id, 'aroma_id' => Aroma::where('code', 'M1092')->value('id'), 'quantity' => $qty, 'is_gift' => $gift, 'gift_reason' => $gift ? 'Cliente nuevo' : null];
+    }
+
+    private function gramsOf(string $code): float
+    {
+        return (float) FragranceBottle::where('branch_id', $this->matriz->id)->where('aroma_id', Aroma::where('code', $code)->value('id'))->sum('grams');
+    }
+
+    public function test_vendedora_da_muestra_gratis_con_ticket_en_cero(): void
+    {
+        $this->actingAs($this->vendedor)->post('/admin/pos', ['items' => [$this->sampleLine(2)], 'payments' => []])
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        $sale = Sale::with('items', 'payments')->first();
+        $this->assertEquals(0, $sale->total);
+        $this->assertCount(0, $sale->payments);
+        $this->assertTrue($sale->items[0]->is_gift);
+        $this->assertSame('Cliente nuevo', $sale->items[0]->gift_reason);
+        $this->assertEquals(990, $this->gramsOf('M1092'));
+
+        $this->get("/admin/sales/{$sale->id}/ticket")->assertOk()->assertSee('OBSEQUIO')->assertSee('$0.00');
+        $this->get("/admin/sales/{$sale->id}/pdf")->assertOk();
+        $this->get("/admin/sales/{$sale->id}")->assertOk();
+
+        // No cuenta como venta ni como piezas vendidas; se reporta aparte.
+        $this->actingAs($this->super)->get('/admin/dashboard')->assertInertia(fn ($page) => $page
+            ->where('totals.sales', 0)->where('totals.units', 0)->count('byProduct', 0)
+            ->where('gifts.0.quantity', 2)->where('gifts.0.grams', 10));
+
+        // Al cancelar regresan los gramos.
+        $this->post("/admin/sales/{$sale->id}/cancellation", ['reason' => 'Error de captura'])->assertSessionHasNoErrors();
+        $this->assertEquals(1000, $this->gramsOf('M1092'));
+    }
+
+    public function test_obsequio_junto_con_venta_cobrada_y_cierre(): void
+    {
+        $this->entry($this->matriz, 5);
+        $paid = ['product_id' => $this->carlos->id, 'aroma_id' => Aroma::where('code', 'M1092')->value('id'), 'quantity' => 1];
+
+        $this->actingAs($this->vendedor)->post('/admin/pos', [
+            'items' => [$paid, $this->sampleLine(), [...$paid, 'is_gift' => true]],
+            'payments' => [['payment_method_id' => $this->method('cash'), 'amount' => 350]],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertEquals(350, Sale::first()->total);
+        $this->assertSame(3, $this->stock($this->matriz, $this->carlos)); // el envase regalado también sale del inventario
+        $this->assertEquals(955, $this->gramsOf('M1092'));
+
+        $this->post('/admin/closings', ['date' => today()->toDateString(), 'opening_cash' => 0, 'cash_counted' => 350])->assertSessionHasNoErrors();
+        $closing = CashClosing::first();
+        $this->assertSame(1, (int) $closing->sales_count);
+        $this->assertSame(1, (int) $closing->items_count);
+        $this->get("/admin/closings/{$closing->id}")->assertInertia(fn ($page) => $page->count('gifts', 2)->count('products', 1));
+        $this->get("/admin/closings/{$closing->id}/pdf")->assertOk();
+        $this->actingAs($this->super)->get('/admin/reports/export')->assertOk();
+    }
+
+    public function test_obsequio_exige_permiso_y_lo_cobrado_exige_pago_y_precio(): void
+    {
+        $this->entry($this->matriz, 5);
+        $paid = ['product_id' => $this->carlos->id, 'aroma_id' => Aroma::where('code', 'M1092')->value('id'), 'quantity' => 1];
+
+        $this->actingAs($this->vendedor)->post('/admin/pos', ['items' => [$paid], 'payments' => []])->assertSessionHasErrors('sale');
+        $this->post('/admin/pos', ['items' => [$this->sampleLine(1, false)], 'payments' => []])->assertSessionHasErrors('sale');
+
+        Role::findByName('vendedor')->revokePermissionTo('sales.gift');
+        $this->actingAs($this->vendedor->fresh())->post('/admin/pos', ['items' => [$this->sampleLine()], 'payments' => []])->assertSessionHasErrors('sale');
+
+        $this->assertSame(0, Sale::count());
     }
 
     public function test_no_vende_sin_existencia_ni_con_pagos_incompletos(): void

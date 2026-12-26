@@ -140,6 +140,7 @@ const search = () => applyFilters(admin.sales.index().url, f);
                                 <span v-for="(p, i) in s.payments" :key="i" class="badge" style="margin-right: 4px">
                                     {{ p.payment_method?.name }} {{ s.payments.length > 1 ? money(p.amount) : '' }}
                                 </span>
+                                <span v-if="!s.payments.length" class="badge badge-green">Sin cobro</span>
                             </td>
                             <td class="num"><strong>{{ money(s.total) }}</strong></td>
                             <td>

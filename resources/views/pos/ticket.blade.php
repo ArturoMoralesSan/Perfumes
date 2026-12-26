@@ -68,6 +68,7 @@
                     <td>
                         {{ $item->product?->name }}
                         @if ($item->aroma)<div class="aroma">{{ $item->aroma->code }} {{ $item->aroma->name }}</div>@endif
+                        @if ($item->is_gift)<div class="aroma"><strong>OBSEQUIO</strong></div>@endif
                     </td>
                     <td class="val">{{ $money($item->subtotal) }}</td>
                 </tr>
@@ -87,11 +88,13 @@
                 <tr class="ref"><td>Ref. {{ $payment->reference }}</td><td></td></tr>
             @endif
         @endforeach
+        @if ($sale->payments->isNotEmpty())
         <tr><td>Total pagado</td><td>{{ $money($pagado + (float) ($sale->change_given ?? 0)) }}</td></tr>
         <tr><td>Cambio</td><td>{{ $money($sale->change_given ?? 0) }}</td></tr>
+        @endif
     </table>
 
-    <div class="thanks">¡Gracias por su compra!</div>
+    <div class="thanks">{{ (float) $sale->total > 0 ? '¡Gracias por su compra!' : '¡Gracias por su visita!' }}</div>
 
     <div class="actions"><button onclick="window.print()">Imprimir</button></div>
     <script>window.addEventListener('load', () => setTimeout(() => window.print(), 300));</script>

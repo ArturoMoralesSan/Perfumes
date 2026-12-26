@@ -39,13 +39,13 @@ class PosDashboardController extends Controller
         $bySeller = (clone $sales)
             ->leftJoin('users', 'users.id', '=', 'sales.seller_id')
             ->leftJoin(
-                DB::raw('(SELECT sale_id, SUM(quantity) AS units FROM sale_items GROUP BY sale_id) si'),
+                DB::raw('(SELECT sale_id, SUM(quantity) AS units FROM sale_items WHERE is_gift = 0 GROUP BY sale_id) si'),
                 'si.sale_id', '=', 'sales.id'
             )
             ->select(
                 'sales.seller_id',
                 DB::raw("COALESCE(users.name, 'Sin vendedor') AS name"),
-                DB::raw('COUNT(sales.id) AS sales_count'),
+                DB::raw('COUNT(CASE WHEN sales.total > 0 THEN 1 END) AS sales_count'),
                 DB::raw('COALESCE(SUM(si.units), 0) AS units'),
                 DB::raw('SUM(sales.total) AS total'),
             )
@@ -53,8 +53,10 @@ class PosDashboardController extends Controller
             ->orderByDesc('total')
             ->get();
 
+        // Los obsequios se reportan aparte: no cuentan como piezas vendidas.
         $byProduct = SaleItem::query()
             ->whereIn('sale_id', $saleIds)
+            ->where('sale_items.is_gift', false)
             ->join('products', 'products.id', '=', 'sale_items.product_id')
             ->select('products.id', 'products.code', 'products.name', 'products.category', 'products.unit',
                 DB::raw('SUM(sale_items.quantity) AS units'), DB::raw('SUM(sale_items.subtotal) AS total'))
@@ -65,6 +67,7 @@ class PosDashboardController extends Controller
         // Fragancias: piezas por envase y gramos vendidos en báscula de cada fragancia.
         $byAroma = SaleItem::query()
             ->whereIn('sale_id', $saleIds)
+            ->where('sale_items.is_gift', false)
             ->whereNotNull('sale_items.aroma_id')
             ->join('aromas', 'aromas.id', '=', 'sale_items.aroma_id')
             ->join('products', 'products.id', '=', 'sale_items.product_id')
@@ -104,10 +107,10 @@ class PosDashboardController extends Controller
         $perBranch = (clone $sales)
             ->join('branches', 'branches.id', '=', 'sales.branch_id')
             ->leftJoin(
-                DB::raw('(SELECT sale_id, SUM(quantity) AS units FROM sale_items GROUP BY sale_id) si'),
+                DB::raw('(SELECT sale_id, SUM(quantity) AS units FROM sale_items WHERE is_gift = 0 GROUP BY sale_id) si'),
                 'si.sale_id', '=', 'sales.id'
             )
-            ->select('branches.id', 'branches.name', DB::raw('COUNT(sales.id) AS sales_count'),
+            ->select('branches.id', 'branches.name', DB::raw('COUNT(CASE WHEN sales.total > 0 THEN 1 END) AS sales_count'),
                 DB::raw('COALESCE(SUM(si.units), 0) AS units'), DB::raw('SUM(sales.total) AS total'))
             ->groupBy('branches.id', 'branches.name')
             ->get()
@@ -175,10 +178,10 @@ class PosDashboardController extends Controller
             'filters' => $filters,
             'isToday' => $isToday,
             'totals' => [
-                'sales' => (clone $sales)->count(),
+                'sales' => (clone $sales)->where('sales.total', '>', 0)->count(),
                 'total' => $total,
                 'discount' => round((float) (clone $sales)->sum('discount'), 2),
-                'units' => (int) SaleItem::query()->whereIn('sale_id', $saleIds)->sum('quantity'),
+                'units' => (int) SaleItem::query()->whereIn('sale_id', $saleIds)->where('is_gift', false)->sum('quantity'),
                 'cancelled' => SalesFilters::cancelled($filters)->count(),
                 'cash' => $paid('cash'),
                 'card' => $paid('card'),
@@ -188,12 +191,13 @@ class PosDashboardController extends Controller
                 'from' => $prevFilters['from'],
                 'to' => $prevFilters['to'],
                 'total' => round((float) (clone $prevSales)->sum('total'), 2),
-                'sales' => (clone $prevSales)->count(),
+                'sales' => (clone $prevSales)->where('sales.total', '>', 0)->count(),
             ],
             'chart' => $this->chart($sales, $filters),
             'bySeller' => $bySeller,
             'byProduct' => $byProduct,
             'byAroma' => $byAroma,
+            'gifts' => SaleItem::giftSummary($saleIds),
             'byPayment' => $byPayment,
             'perBranch' => $perBranch,
             'lowStock' => $lowStock,
@@ -217,7 +221,7 @@ class PosDashboardController extends Controller
     {
         if ($filters['from'] === $filters['to']) {
             $rows = (clone $sales)
-                ->select(DB::raw('HOUR(sold_at) AS k'), DB::raw('COUNT(id) AS sales_count'), DB::raw('SUM(total) AS total'))
+                ->select(DB::raw('HOUR(sold_at) AS k'), DB::raw('COUNT(CASE WHEN sales.total > 0 THEN 1 END) AS sales_count'), DB::raw('SUM(total) AS total'))
                 ->groupBy(DB::raw('HOUR(sold_at)'))
                 ->get()->keyBy('k');
             $hours = $rows->keys()->map(fn ($h) => (int) $h);
@@ -225,7 +229,7 @@ class PosDashboardController extends Controller
             $label = fn ($h) => sprintf('%02d:00', $h);
         } else {
             $rows = (clone $sales)
-                ->select(DB::raw('DATE(sold_at) AS k'), DB::raw('COUNT(id) AS sales_count'), DB::raw('SUM(total) AS total'))
+                ->select(DB::raw('DATE(sold_at) AS k'), DB::raw('COUNT(CASE WHEN sales.total > 0 THEN 1 END) AS sales_count'), DB::raw('SUM(total) AS total'))
                 ->groupBy(DB::raw('DATE(sold_at)'))
                 ->get()->keyBy('k');
             $keys = collect(Carbon::parse($filters['from'])->toPeriod($filters['to']))->map->toDateString()->all();

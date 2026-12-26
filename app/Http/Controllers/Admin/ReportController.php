@@ -36,7 +36,7 @@ class ReportController extends Controller
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // BOM para Excel
-            fputcsv($out, ['Folio', 'Fecha', 'Sucursal', 'Vendedor', 'Código', 'Producto', 'Clave fragancia', 'Fragancia', 'Cantidad', 'Precio', 'Importe', 'Total venta', 'Formas de pago']);
+            fputcsv($out, ['Folio', 'Fecha', 'Sucursal', 'Vendedor', 'Código', 'Producto', 'Clave fragancia', 'Fragancia', 'Cantidad', 'Precio', 'Importe', 'Total venta', 'Formas de pago', 'Obsequio', 'Motivo del obsequio']);
 
             foreach ($rows as $item) {
                 $sale = $item->sale;
@@ -54,6 +54,8 @@ class ReportController extends Controller
                     $item->subtotal,
                     $sale->total,
                     $sale->payments->map(fn ($p) => $p->paymentMethod?->name.' '.$p->amount)->implode(' | '),
+                    $item->is_gift ? 'Sí' : '',
+                    $item->gift_reason,
                 ]);
             }
 
@@ -73,6 +75,7 @@ class ReportController extends Controller
 
         $items = SaleItem::query()
             ->whereIn('sale_id', (clone $sales)->select('sales.id'))
+            ->where('is_gift', false) // los obsequios no cuentan como venta
             ->when($productId, fn ($q, $id) => $q->where('product_id', $id))
             ->with(['sale:id,folio,sold_at,seller_id,branch_id,total', 'sale.seller:id,name', 'sale.branch:id,name', 'product:id,code,name,category,unit', 'aroma:id,code,name'])
             ->get()

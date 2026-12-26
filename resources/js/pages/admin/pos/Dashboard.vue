@@ -30,6 +30,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 
 import CountUp from '@/components/pos/CountUp.vue';
 import EmptyState from '@/components/pos/EmptyState.vue';
+import GiftsPanel from '@/components/pos/GiftsPanel.vue';
 import SalesChart from '@/components/pos/SalesChart.vue';
 import { applyFilters, dateOnly, fixRange, isoDate, money, num } from '@/lib/pos';
 import admin from '@/routes/admin';
@@ -43,6 +44,7 @@ const props = defineProps<{
     bySeller: any[];
     byProduct: any[];
     byAroma: any[];
+    gifts: { product: string; unit: string; aroma: string | null; seller: string; quantity: number; grams: number }[];
     byPayment: { name: string; code: string; count: number; total: number }[];
     perBranch: any[];
     lowStock: { product: string; branch: string; stock: number; min_stock: number }[];
@@ -142,7 +144,7 @@ const updatedAt = ref(new Date());
 const live = usePoll(
     60_000,
     {
-        only: ['totals', 'previous', 'chart', 'bySeller', 'byProduct', 'byAroma', 'byPayment', 'perBranch', 'lowStock', 'pending'],
+        only: ['totals', 'previous', 'chart', 'bySeller', 'byProduct', 'byAroma', 'gifts', 'byPayment', 'perBranch', 'lowStock', 'pending'],
         onSuccess: () => (updatedAt.value = new Date()),
     },
     { autoStart: false },
@@ -576,6 +578,8 @@ const pdfUrl = (type: 'sellers' | 'products', extra: Record<string, unknown> = {
                 </ul>
             </div>
         </section>
+
+        <GiftsPanel :gifts="gifts" />
 
         <!-- Fragancias: tabla completa -->
         <section class="panel dash-card">

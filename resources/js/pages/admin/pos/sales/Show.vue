@@ -115,6 +115,8 @@ const reject = () => reviewForm.post(admin.cancellations.reject(props.pendingReq
                                 <td>
                                     {{ item.product?.name }}
                                     <span v-if="item.aroma" class="badge badge-purple" style="margin-left: 4px">{{ item.aroma.code }} · {{ item.aroma.name }}</span>
+                                    <span v-if="item.is_gift" class="badge badge-green" style="margin-left: 4px">Obsequio</span>
+                                    <div v-if="item.gift_reason" class="muted">Motivo: {{ item.gift_reason }}</div>
                                 </td>
                                 <td class="center">{{ item.quantity }}</td>
                                 <td class="num">{{ money(item.unit_price) }}</td>
@@ -156,6 +158,7 @@ const reject = () => reviewForm.post(admin.cancellations.reject(props.pendingReq
                                 <td>{{ p.payment_method?.name }} <span v-if="p.reference" class="muted">Ref. {{ p.reference }}</span></td>
                                 <td class="num">{{ money(p.amount) }}</td>
                             </tr>
+                            <tr v-if="!sale.payments.length"><td class="muted" colspan="2">Sin cobro: el total fue de $0.</td></tr>
                             <tr v-if="sale.cash_received !== null">
                                 <td class="muted">Efectivo recibido / cambio</td>
                                 <td class="num">{{ money(sale.cash_received) }} / {{ money(sale.change_given) }}</td>

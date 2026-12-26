@@ -52,7 +52,7 @@
             @foreach ($sale->items as $item)
                 <tr>
                     <td class="muted">{{ $item->product?->code }}</td>
-                    <td>{{ $item->product?->name }}</td>
+                    <td>{{ $item->product?->name }}@if ($item->is_gift) <strong>(Obsequio)</strong>@endif</td>
                     <td>{{ $item->aroma ? $item->aroma->code.' '.$item->aroma->name : '—' }}</td>
                     <td class="c">{{ number_format($item->quantity) }}{{ $item->product?->unit === 'g' ? ' g' : '' }}</td>
                     <td class="r">{{ $money($item->unit_price) }}</td>
@@ -71,6 +71,7 @@
         <tr class="big"><td>TOTAL</td><td class="r">{{ $money($sale->total) }}</td></tr>
     </table>
 
+    @if ($sale->payments->isNotEmpty())
     <h2>Pagos</h2>
     <table class="tbl">
         <thead><tr><th>Forma de pago</th><th>Referencia</th><th class="r">Monto</th></tr></thead>
@@ -84,6 +85,8 @@
             @endif
         </tbody>
     </table>
+
+    @endif
 
     @if ($sale->notes)
         <h2>Notas</h2>

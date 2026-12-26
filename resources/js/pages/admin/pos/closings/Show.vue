@@ -4,12 +4,14 @@ import { ArrowLeft, FileText, Package, Receipt, RotateCcw, UsersRound } from 'lu
 import Swal from 'sweetalert2';
 
 import EmptyState from '@/components/pos/EmptyState.vue';
+import GiftsPanel from '@/components/pos/GiftsPanel.vue';
 import { dateOnly, dateTime, money, saleStatusBadge } from '@/lib/pos';
 import admin from '@/routes/admin';
 
 const props = defineProps<{
     closing: any;
     products: { id: number; name: string; quantity: number; total: number }[];
+    gifts: { product: string; unit: string; aroma: string | null; seller: string; quantity: number; grams: number }[];
     sales: any[];
     currentTotal: number;
     canReopen: boolean;
@@ -107,6 +109,8 @@ const pdfUrl = admin.closings.pdf(props.closing.id).url;
                 </table>
             </div>
         </div>
+
+        <GiftsPanel :gifts="gifts" />
 
         <div class="panel-grid">
             <div class="panel">

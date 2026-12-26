@@ -124,6 +124,18 @@
         </tbody>
     </table>
 
+    @if ($gifts)
+        <h2>Obsequios (sin cobro)</h2>
+        <table class="tbl">
+            <thead><tr><th>Producto</th><th>Fragancia</th><th>Vendedor</th><th class="c">Cantidad</th><th class="r">Fragancia usada</th></tr></thead>
+            <tbody>
+                @foreach ($gifts as $g)
+                    <tr><td>{{ $g['product'] }}</td><td>{{ $g['aroma'] ?? '—' }}</td><td>{{ $g['seller'] }}</td><td class="c">{{ $g['quantity'] }}{{ $g['unit'] === 'g' ? ' g' : '' }}</td><td class="r">{{ $g['grams'] > 0 ? $g['grams'].' g' : '—' }}</td></tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
     <h2>Ventas del día</h2>
     <table class="tbl">
         <thead><tr><th>Folio</th><th>Hora</th><th>Vendedor</th><th>Pago</th><th class="c">Piezas</th><th class="r">Total</th><th>Estado</th></tr></thead>

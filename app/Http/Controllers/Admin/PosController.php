@@ -73,6 +73,7 @@ class PosController extends Controller
             'sellers' => $branchId ? $this->sellers($branchId, $user) : [],
             'canChooseSeller' => $user->can('sales.assign-seller'),
             'canDiscount' => $user->can('sales.discount'),
+            'canGift' => $user->can('sales.gift'),
             'closedToday' => $closedToday,
             'currentUserId' => $user->id,
         ]);
@@ -93,13 +94,15 @@ class PosController extends Controller
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
             'items.*.aroma_id' => ['nullable', 'integer', 'exists:aromas,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
-            'payments' => ['required', 'array', 'min:1'],
+            'items.*.is_gift' => ['nullable', 'boolean'],
+            'items.*.gift_reason' => ['nullable', 'string', 'max:255'],
+            // Sin pagos solo si el total queda en $0 (se revisa abajo).
+            'payments' => ['nullable', 'array'],
             'payments.*.payment_method_id' => ['required', 'integer', 'distinct', 'exists:payment_methods,id'],
             'payments.*.amount' => ['required', 'numeric', 'min:0.01'],
             'payments.*.reference' => ['nullable', 'string', 'max:255'],
         ], [
             'items.required' => 'Agrega al menos un producto.',
-            'payments.required' => 'Agrega al menos una forma de pago.',
             'payments.*.payment_method_id.distinct' => 'Cada forma de pago solo puede usarse una vez por venta.',
         ]);
 
@@ -110,6 +113,8 @@ class PosController extends Controller
         }
 
         BranchAccess::ensure($user, $branchId);
+
+        $validated['payments'] ??= [];
 
         // Vendedor: el usuario en sesión, salvo que tenga permiso para asignar otro.
         $sellerId = $user->id;
@@ -148,7 +153,13 @@ class PosController extends Controller
                         throw new RuntimeException('Uno de los productos ya no está disponible.');
                     }
 
-                    if ((float) $product->price <= 0) {
+                    $isGift = (bool) ($item['is_gift'] ?? false);
+
+                    if ($isGift && ! $user->can('sales.gift')) {
+                        throw new RuntimeException('No tienes permiso para dar productos de obsequio.');
+                    }
+
+                    if (! $isGift && (float) $product->price <= 0) {
                         throw new RuntimeException("El producto \"{$product->name}\" no tiene precio asignado.");
                     }
 
@@ -163,16 +174,21 @@ class PosController extends Controller
                         throw new RuntimeException("Selecciona la fragancia para \"{$product->name}\".");
                     }
 
-                    $price = (float) $product->price;
+                    // Obsequio: va en $0, pero descuenta inventario y fragancia como cualquier venta.
+                    $price = $isGift ? 0.0 : (float) $product->price;
                     $qty = (int) $item['quantity'];
                     $lineTotal = round($price * $qty, 2);
                     $subtotal += $lineTotal;
 
-                    $lines[] = [$product, $qty, $price, $lineTotal, $aromaId, $aromaId ? FragranceStockService::gramsFor($product, $qty) : 0.0];
+                    $lines[] = [$product, $qty, $price, $lineTotal, $aromaId, $aromaId ? FragranceStockService::gramsFor($product, $qty) : 0.0, $isGift, $isGift ? ($item['gift_reason'] ?? null) : null];
                 }
 
                 $discount = $user->can('sales.discount') ? min((float) ($validated['discount'] ?? 0), $subtotal) : 0.0;
                 $total = round($subtotal - $discount, 2);
+
+                if ($total > 0 && ! $validated['payments']) {
+                    throw new RuntimeException('Agrega al menos una forma de pago.');
+                }
 
                 // Pagos
                 $methods = PaymentMethod::query()
@@ -244,7 +260,7 @@ class PosController extends Controller
 
                 $gramsByAroma = [];
 
-                foreach ($lines as [$product, $qty, $price, $lineTotal, $aromaId, $grams]) {
+                foreach ($lines as [$product, $qty, $price, $lineTotal, $aromaId, $grams, $isGift, $giftReason]) {
                     $sale->items()->create([
                         'product_id' => $product->id,
                         'aroma_id' => $aromaId,
@@ -252,6 +268,8 @@ class PosController extends Controller
                         'quantity' => $qty,
                         'unit_price' => $price,
                         'subtotal' => $lineTotal,
+                        'is_gift' => $isGift,
+                        'gift_reason' => $giftReason,
                     ]);
 
                     $inventory->move($branchId, $product->id, -$qty, 'venta', $sale, "Venta {$sale->folio}", $user->id);

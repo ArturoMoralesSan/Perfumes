@@ -20,6 +20,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'sales.view',
             'sales.create',          // punto de venta
             'sales.discount',        // aplicar descuentos
+            'sales.gift',            // dar productos de obsequio (muestras gratis)
             'sales.assign-seller',   // registrar la venta a nombre de otro vendedor
             'sales.cancel-request',  // solicitar cancelación
 
@@ -68,7 +69,7 @@ class RolesAndPermissionsSeeder extends Seeder
         // Encargado de sucursal: opera su sucursal, solicita cancelaciones y traspasos.
         Role::firstOrCreate(['name' => 'encargado', 'guard_name' => 'web'])->syncPermissions([
             'dashboard.view',
-            'sales.view', 'sales.create', 'sales.discount', 'sales.assign-seller', 'sales.cancel-request',
+            'sales.view', 'sales.create', 'sales.discount', 'sales.gift', 'sales.assign-seller', 'sales.cancel-request',
             'cancellations.view',
             'closings.view', 'closings.create',
             'inventory.view', 'inventory.movements', 'inventory.entry',
@@ -81,7 +82,7 @@ class RolesAndPermissionsSeeder extends Seeder
         // Vendedor: vende, consulta existencias de su sucursal y solicita cancelaciones.
         Role::firstOrCreate(['name' => 'vendedor', 'guard_name' => 'web'])->syncPermissions([
             'dashboard.view',
-            'sales.view', 'sales.create', 'sales.cancel-request',
+            'sales.view', 'sales.create', 'sales.gift', 'sales.cancel-request',
             'closings.view', 'closings.create',
             'inventory.view',
         ]);

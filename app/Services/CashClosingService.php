@@ -57,13 +57,13 @@ class CashClosingService
         $sellerTotals = (clone $completed)
             ->leftJoin('users', 'users.id', '=', 'sales.seller_id')
             ->leftJoin(
-                DB::raw('(SELECT sale_id, SUM(quantity) AS units FROM sale_items GROUP BY sale_id) si'),
+                DB::raw('(SELECT sale_id, SUM(quantity) AS units FROM sale_items WHERE is_gift = 0 GROUP BY sale_id) si'),
                 'si.sale_id', '=', 'sales.id'
             )
             ->select(
                 'sales.seller_id',
                 DB::raw("COALESCE(users.name, 'Sin vendedor') as name"),
-                DB::raw('COUNT(sales.id) as sales_count'),
+                DB::raw('COUNT(CASE WHEN sales.total > 0 THEN 1 END) as sales_count'),
                 DB::raw('COALESCE(SUM(si.units), 0) as units'),
                 DB::raw('SUM(sales.total) as total'),
             )
@@ -79,8 +79,10 @@ class CashClosingService
             ])
             ->all();
 
+        // Los obsequios van aparte: no cuentan como piezas vendidas.
         $products = SaleItem::query()
             ->whereIn('sale_id', $saleIds)
+            ->where('sale_items.is_gift', false)
             ->join('products', 'products.id', '=', 'sale_items.product_id')
             ->select('products.id', 'products.name', 'products.unit', DB::raw('SUM(sale_items.quantity) as quantity'), DB::raw('SUM(sale_items.subtotal) as total'))
             ->groupBy('products.id', 'products.name', 'products.unit')
@@ -91,9 +93,9 @@ class CashClosingService
 
         return [
             'date' => $date->toDateString(),
-            'sales_count' => $saleIds->count(),
+            'sales_count' => (clone $completed)->where('sales.total', '>', 0)->count(),
             'cancelled_count' => (clone $base)->where('sales.status', 'cancelled')->count(),
-            'items_count' => (int) SaleItem::query()->whereIn('sale_id', $saleIds)->sum('quantity'),
+            'items_count' => (int) SaleItem::query()->whereIn('sale_id', $saleIds)->where('is_gift', false)->sum('quantity'),
             'total_sales' => round((float) (clone $completed)->sum('sales.total'), 2),
             'total_discount' => round((float) (clone $completed)->sum('sales.discount'), 2),
             'cash_total' => round($cash, 2),
@@ -103,6 +105,7 @@ class CashClosingService
             'payment_totals' => $paymentTotals,
             'seller_totals' => $sellerTotals,
             'products' => $products,
+            'gifts' => SaleItem::giftSummary($saleIds),
         ];
     }
 }

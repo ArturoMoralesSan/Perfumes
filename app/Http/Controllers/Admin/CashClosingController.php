@@ -177,6 +177,7 @@ class CashClosingController extends Controller
         return [
             'closing' => $closing,
             'products' => $current['products'],
+            'gifts' => $current['gifts'],
             'sales' => $sales,
             // Si después del cierre se aprobó alguna cancelación, el total actual difiere.
             'currentTotal' => $current['total_sales'],
