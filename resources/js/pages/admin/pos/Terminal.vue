@@ -215,6 +215,8 @@ const addLine = (product: Product, aroma: Aroma | null, qty = 1, gift = false): 
 const missingGrams = (p: Product): boolean => p.is_refillable && p.unit !== 'g' && !(p.fragrance_grams > 0);
 
 const add = (product: Product): void => {
+    errorMsg.value = null;
+
     if (missingGrams(product)) {
         errorMsg.value = `Faltan los gramos de fragancia de "${product.name}". Captúralos en Inventario › Productos / envases.`;
 
@@ -309,6 +311,7 @@ const filteredAromas = computed(() => {
 const isGrams = computed(() => picker.value?.product.unit === 'g');
 
 const openPicker = (product: Product, line: CartLine | null = null): void => {
+    errorMsg.value = null;
     picker.value = { product, line };
     aromaSearch.value = '';
     aromaGender.value = null;
@@ -321,6 +324,12 @@ const openPicker = (product: Product, line: CartLine | null = null): void => {
 const closePicker = (): void => {
     picker.value = null;
     nextTick(() => searchInput.value?.focus());
+};
+
+/** Cerrar sin agregar: también quita el aviso que haya quedado. */
+const cancelPicker = (): void => {
+    errorMsg.value = null;
+    closePicker();
 };
 
 /** Gramos que pide lo que se está agregando (o la línea que cambia de fragancia). */
@@ -356,8 +365,21 @@ const pickFirst = (): void => {
     }
 };
 
+// Al buscar otra fragancia, el aviso de la anterior ya no aplica.
+watch([aromaSearch, aromaGender], () => {
+    if (picker.value) {
+        errorMsg.value = null;
+    }
+});
+
 // Si al cambiar las piezas la fragancia elegida ya no alcanza, se quita la selección.
 watch(pickerNeeded, () => {
+    if (!picker.value) {
+        return;
+    }
+
+    errorMsg.value = null;
+
     if (pickedAroma.value && !canUse(pickedAroma.value)) {
         pickedAroma.value = null;
     }
@@ -421,6 +443,7 @@ const confirmPicker = (): void => {
 };
 
 const remove = (line: CartLine): void => {
+    errorMsg.value = null;
     cart.value = cart.value.filter((l) => l !== line);
 };
 
@@ -673,7 +696,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                     </button>
                 </div>
 
-                <button v-if="canGift" type="button" class="pos-gift-mode" :class="{ active: giftMode }" :aria-pressed="giftMode" @click="giftMode = !giftMode">
+                <button v-if="canGift" type="button" class="pos-gift-mode" :class="{ active: giftMode }" :aria-pressed="giftMode" @click="((giftMode = !giftMode), (errorMsg = null))">
                     <Gift :size="16" />
                     {{ giftMode ? 'Elige el producto que va de obsequio ($0)' : 'Agregar como obsequio' }}
                 </button>
@@ -875,14 +898,14 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
         </div>
 
         <!-- SELECTOR DE FRAGANCIA -->
-        <div v-if="picker" class="aroma-backdrop" @click.self="closePicker" @keydown.esc="closePicker">
+        <div v-if="picker" class="aroma-backdrop" @click.self="cancelPicker" @keydown.esc="cancelPicker">
             <div class="aroma-modal">
                 <div class="aroma-head">
                     <div>
                         <p class="admin-page-eyebrow" style="margin: 0">{{ picker.line ? 'Cambiar fragancia' : giftMode ? 'Obsequio · fragancia para' : 'Fragancia para' }}</p>
                         <strong>{{ picker.product.name }}</strong>
                     </div>
-                    <button type="button" class="pos-clear" @click="closePicker">Cerrar</button>
+                    <button type="button" class="pos-clear" @click="cancelPicker">Cerrar</button>
                 </div>
 
                 <input
@@ -892,7 +915,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                     class="aroma-search"
                     placeholder="Clave (M1092, 1092) o nombre… Enter elige el primero"
                     @keydown.enter.prevent="pickFirst"
-                    @keydown.esc="closePicker"
+                    @keydown.esc.stop="cancelPicker"
                 />
 
                 <div class="pos-cats aroma-cats">
