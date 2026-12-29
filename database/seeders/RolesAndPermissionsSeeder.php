@@ -33,6 +33,11 @@ class RolesAndPermissionsSeeder extends Seeder
             'closings.create',
             'closings.reopen',
 
+            // Gastos y balance
+            'expenses.view', 'expenses.create', 'expenses.edit', 'expenses.delete',
+            'expenses.cancel-request', // solicitar cancelación
+            'expense-types.manage',
+
             // Inventario
             'inventory.view',
             'inventory.movements',
@@ -72,6 +77,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'sales.view', 'sales.create', 'sales.discount', 'sales.gift', 'sales.assign-seller', 'sales.cancel-request',
             'cancellations.view',
             'closings.view', 'closings.create',
+            'expenses.view', 'expenses.create', 'expenses.edit', 'expenses.cancel-request',
             'inventory.view', 'inventory.movements', 'inventory.entry',
             'transfers.view', 'transfers.create',
             'reports.view',
@@ -84,6 +90,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'dashboard.view',
             'sales.view', 'sales.create', 'sales.gift', 'sales.cancel-request',
             'closings.view', 'closings.create',
+            'expenses.view', 'expenses.create', 'expenses.cancel-request',
             'inventory.view',
         ]);
 

@@ -1,9 +1,12 @@
 <?php
 
 use App\Http\Controllers\Admin\AromaController;
+use App\Http\Controllers\Admin\BalanceController;
 use App\Http\Controllers\Admin\BranchController;
 use App\Http\Controllers\Admin\CancellationRequestController;
 use App\Http\Controllers\Admin\CashClosingController;
+use App\Http\Controllers\Admin\ExpenseController;
+use App\Http\Controllers\Admin\ExpenseTypeController;
 use App\Http\Controllers\Admin\FragranceInventoryController;
 use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\NotificationController;
@@ -125,6 +128,36 @@ Route::middleware(['auth', 'verified'])
         Route::delete('closings/{closing}', [CashClosingController::class, 'destroy'])
             ->name('closings.destroy')
             ->middleware('permission:closings.reopen');
+
+        /*
+        | Gastos y balance
+        */
+        Route::resource('expenses', ExpenseController::class)
+            ->except(['show'])
+            ->middlewareFor('index', 'permission:expenses.view')
+            ->middlewareFor(['create', 'store'], 'permission:expenses.create')
+            ->middlewareFor(['edit', 'update'], 'permission:expenses.edit')
+            ->middlewareFor('destroy', 'permission:expenses.delete');
+
+        Route::post('expenses/{expense}/cancellation', [ExpenseController::class, 'requestCancellation'])
+            ->name('expenses.cancellation')
+            ->middleware('permission:expenses.cancel-request');
+
+        Route::resource('expense-types', ExpenseTypeController::class)
+            ->only(['index', 'store', 'update', 'destroy'])
+            ->middleware('permission:expense-types.manage');
+
+        Route::get('balance', [BalanceController::class, 'index'])
+            ->name('balance.index')
+            ->middleware('permission:expenses.view');
+
+        Route::get('balance/ticket', [BalanceController::class, 'ticket'])
+            ->name('balance.ticket')
+            ->middleware('permission:expenses.view');
+
+        Route::get('balance/pdf', [BalanceController::class, 'pdf'])
+            ->name('balance.pdf')
+            ->middleware('permission:expenses.view');
 
         /*
         | Inventario

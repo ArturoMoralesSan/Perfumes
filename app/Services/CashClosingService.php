@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Expense;
 use App\Models\PaymentMethod;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -91,6 +92,21 @@ class CashClosingService
             ->map(fn ($r) => ['id' => $r->id, 'name' => $r->name, 'unit' => $r->unit, 'quantity' => (int) $r->quantity, 'total' => round((float) $r->total, 2)])
             ->all();
 
+        // Los gastos salen del efectivo de la caja.
+        $expenses = Expense::query()->active()
+            ->where('branch_id', $branchId)
+            ->whereDate('date', $date)
+            ->with(['type:id,name', 'user:id,name'])
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Expense $e) => [
+                'id' => $e->id,
+                'type' => $e->type?->name,
+                'person_name' => $e->person_name,
+                'user' => $e->user?->name,
+                'amount' => (float) $e->amount,
+            ]);
+
         return [
             'date' => $date->toDateString(),
             'sales_count' => (clone $completed)->where('sales.total', '>', 0)->count(),
@@ -102,6 +118,8 @@ class CashClosingService
             'card_total' => round($card, 2),
             'transfer_total' => round($transfer, 2),
             'other_total' => round($paidTotal - $cash - $card - $transfer, 2),
+            'expenses_total' => round((float) $expenses->sum('amount'), 2),
+            'expenses' => $expenses->all(),
             'payment_totals' => $paymentTotals,
             'seller_totals' => $sellerTotals,
             'products' => $products,

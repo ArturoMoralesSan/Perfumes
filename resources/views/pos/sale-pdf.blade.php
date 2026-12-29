@@ -27,6 +27,7 @@
 <body>
     <table class="head">
         <tr>
+            @include('pos.partials.pdf-logo')
             <td>
                 <h1>{{ $appName }}</h1>
                 <div>{{ $sale->branch?->name }}</div>

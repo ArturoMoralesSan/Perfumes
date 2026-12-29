@@ -41,6 +41,9 @@ import {
     Droplets,
     FlaskConical,
     Smartphone,
+    FilePlus,
+    Scale,
+    Wallet,
     Map as MapIcon,
 } from '@lucide/vue';
 import type { LucideIcon } from '@lucide/vue';
@@ -132,6 +135,9 @@ const icons: Record<string, LucideIcon> = {
     Droplets,
     FlaskConical,
     Smartphone,
+    FilePlus,
+    Scale,
+    Wallet,
 };
 
 function getIcon(icon: string | null) {

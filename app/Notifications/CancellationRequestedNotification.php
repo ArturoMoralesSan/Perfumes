@@ -6,7 +6,7 @@ use App\Models\SaleCancellationRequest;
 use Illuminate\Notifications\Notification;
 
 /**
- * Una sucursal pidió cancelar una venta: requiere aprobación.
+ * Una sucursal pidió cancelar una venta o un gasto: requiere aprobación.
  */
 class CancellationRequestedNotification extends Notification
 {
@@ -24,18 +24,19 @@ class CancellationRequestedNotification extends Notification
 
     public function toArray(object $notifiable): array
     {
-        $r = $this->request->loadMissing(['sale:id,folio,total', 'branch:id,name', 'requester:id,name']);
+        $r = $this->request->loadMissing(['sale:id,folio,total', 'expense.type:id,name', 'branch:id,name', 'requester:id,name']);
 
         return [
             'title' => 'Solicitud de cancelación',
-            'message' => "{$r->requester?->name} pide cancelar la venta {$r->sale?->folio}"
+            'message' => "{$r->requester?->name} pide cancelar {$r->subject}"
                 .($r->branch ? " ({$r->branch->name})" : '').'.',
             'reason' => $r->reason,
             'request_id' => $r->id,
             'sale_id' => $r->sale_id,
-            'folio' => $r->sale?->folio,
-            'total' => (float) $r->sale?->total,
-            'url' => '/admin/sales/'.$r->sale_id,
+            'expense_id' => $r->expense_id,
+            'folio' => $r->sale?->folio ?? $r->subject,
+            'total' => (float) ($r->sale?->total ?? $r->expense?->amount),
+            'url' => $r->expense_id ? '/admin/cancellations?status=pending' : '/admin/sales/'.$r->sale_id,
         ];
     }
 }

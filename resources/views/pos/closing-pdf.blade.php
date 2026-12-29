@@ -21,7 +21,7 @@
         .tbl th { background: #f3f4f6; text-align: left; font-size: 9px; text-transform: uppercase; padding: 4px 5px; border-bottom: 1px solid #d1d5db; }
         .tbl td { padding: 3px 5px; border-bottom: 1px solid #e5e7eb; }
         .tbl tr.sum td { font-weight: bold; border-top: 1px solid #1f2937; border-bottom: 0; }
-        .kpi td { border: 1px solid #d1d5db; padding: 6px 8px; width: 20%; }
+        .kpi td { border: 1px solid #d1d5db; padding: 6px 8px; width: 16.6%; }
         .kpi .v { font-size: 13px; font-weight: bold; }
         .arqueo td { padding: 3px 5px; border-bottom: 1px solid #e5e7eb; }
         .arqueo tr.big td { font-size: 12px; font-weight: bold; border-bottom: 0; border-top: 2px solid #1f2937; }
@@ -37,6 +37,7 @@
 
     <table class="head">
         <tr>
+            @include('pos.partials.pdf-logo')
             <td>
                 <h1>Cierre del día</h1>
                 <div>{{ $appName }} · {{ $c->branch?->name }}</div>
@@ -53,12 +54,17 @@
         <div class="alert">Después del cierre se aprobaron cancelaciones: el total actual del día es {{ $money($currentTotal) }} (al cierre: {{ $money($c->total_sales) }}).</div>
     @endif
 
+    @if (abs($currentExpenses - (float) $c->expenses_total) > 0.009)
+        <div class="alert">Después del cierre se cancelaron gastos: el total actual de gastos del día es {{ $money($currentExpenses) }} (al cierre: {{ $money($c->expenses_total) }}).</div>
+    @endif
+
     <table class="kpi" style="margin-top: 10px">
         <tr>
             <td><div class="muted">Total vendido</div><div class="v">{{ $money($c->total_sales) }}</div><div class="muted">{{ $c->sales_count }} ventas · {{ $c->items_count }} piezas</div></td>
             <td><div class="muted">Efectivo</div><div class="v">{{ $money($c->cash_total) }}</div></td>
             <td><div class="muted">Tarjeta</div><div class="v">{{ $money($c->card_total) }}</div></td>
             <td><div class="muted">Transferencia</div><div class="v">{{ $money($c->transfer_total) }}</div></td>
+            <td><div class="muted">Gastos</div><div class="v">{{ $money($c->expenses_total) }}</div><div class="muted">Total: {{ $money($c->total_sales - $c->expenses_total) }}</div></td>
             <td><div class="muted">Canceladas</div><div class="v">{{ $c->cancelled_count }}</div></td>
         </tr>
     </table>
@@ -70,6 +76,7 @@
                 <table class="arqueo">
                     <tr><td>Fondo inicial</td><td class="r">{{ $money($c->opening_cash) }}</td></tr>
                     <tr><td>Ventas en efectivo</td><td class="r">{{ $money($c->cash_total) }}</td></tr>
+                    <tr><td>Gastos</td><td class="r">-{{ $money($c->expenses_total) }}</td></tr>
                     <tr><td>Efectivo esperado</td><td class="r">{{ $money($c->cash_expected) }}</td></tr>
                     <tr><td>Efectivo contado</td><td class="r">{{ $money($c->cash_counted) }}</td></tr>
                     @if ((float) $c->total_discount > 0)
@@ -111,6 +118,18 @@
             </td>
         </tr>
     </table>
+
+    @if ($expenses)
+        <h2>Gastos del día</h2>
+        <table class="tbl">
+            <thead><tr><th>Tipo</th><th>Pagado a</th><th>Registró</th><th class="r">Monto</th></tr></thead>
+            <tbody>
+                @foreach ($expenses as $e)
+                    <tr><td>{{ $e['type'] }}</td><td>{{ $e['person_name'] }}</td><td>{{ $e['user'] }}</td><td class="r">{{ $money($e['amount']) }}</td></tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
 
     <h2>Productos vendidos</h2>
     <table class="tbl">

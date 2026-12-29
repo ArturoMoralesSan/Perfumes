@@ -5,14 +5,12 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\PaymentMethod;
 use App\Models\Sale;
-use App\Models\SaleCancellationRequest;
 use App\Models\User;
 use App\Services\SaleCancellationService;
 use App\Support\BranchAccess;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -72,6 +70,7 @@ class SaleController extends Controller
             'filters' => $filters,
             'branches' => BranchAccess::branches($user),
             'canAllBranches' => BranchAccess::all($user),
+            'can' => ['requestCancel' => $user->can('sales.cancel-request'), 'approve' => $user->can('cancellations.approve')],
             'sellers' => $this->sellerOptions($branchId),
             'paymentMethods' => PaymentMethod::query()->orderBy('sort_order')->get(['id', 'name']),
             'statuses' => Sale::STATUS_LABELS,
@@ -150,30 +149,8 @@ class SaleController extends Controller
             'reason.min' => 'Describe el motivo con al menos 5 caracteres.',
         ]);
 
-        if ($sale->status === 'cancelled') {
-            return back()->withErrors(['reason' => 'La venta ya está cancelada.']);
-        }
-
-        if ($sale->cancellationRequests()->where('status', 'pending')->exists()) {
-            return back()->withErrors(['reason' => 'Ya existe una solicitud pendiente para esta venta.']);
-        }
-
         try {
-            DB::transaction(function () use ($sale, $user, $validated, $service) {
-                $cancellation = SaleCancellationRequest::create([
-                    'sale_id' => $sale->id,
-                    'branch_id' => $sale->branch_id,
-                    'requested_by' => $user->id,
-                    'reason' => $validated['reason'],
-                    'status' => 'pending',
-                ]);
-
-                if ($user->can('cancellations.approve')) {
-                    $service->approve($cancellation, $user->id, 'Aprobada directamente por quien la solicitó.');
-                } else {
-                    DB::afterCommit(fn () => $service->notifyRequested($cancellation));
-                }
-            });
+            $service->request($sale, $user, $validated['reason']);
         } catch (RuntimeException $e) {
             return back()->withErrors(['reason' => $e->getMessage()]);
         }

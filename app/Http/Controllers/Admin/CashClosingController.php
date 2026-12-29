@@ -64,10 +64,13 @@ class CashClosingController extends Controller
             'date' => $date->toDateString(),
             'summary' => $branchId ? $service->summary($branchId, $date) : null,
             'existingId' => $existing?->id,
+            'canExpense' => $user->can('expenses.create'),
             'pendingCancellations' => SaleCancellationRequest::query()
                 ->where('branch_id', $branchId)
                 ->where('status', 'pending')
-                ->whereHas('sale', fn ($q) => $q->whereDate('sold_at', $date))
+                ->where(fn ($q) => $q
+                    ->whereHas('sale', fn ($q) => $q->whereDate('sold_at', $date))
+                    ->orWhereHas('expense', fn ($q) => $q->whereDate('date', $date)))
                 ->count(),
         ]);
     }
@@ -98,7 +101,7 @@ class CashClosingController extends Controller
         $closing = DB::transaction(function () use ($service, $branchId, $date, $validated, $user) {
             $s = $service->summary($branchId, $date);
 
-            $expected = round((float) $validated['opening_cash'] + $s['cash_total'], 2);
+            $expected = round((float) $validated['opening_cash'] + $s['cash_total'] - $s['expenses_total'], 2);
 
             $closing = CashClosing::create([
                 'branch_id' => $branchId,
@@ -113,6 +116,7 @@ class CashClosingController extends Controller
                 'card_total' => $s['card_total'],
                 'transfer_total' => $s['transfer_total'],
                 'other_total' => $s['other_total'],
+                'expenses_total' => $s['expenses_total'],
                 'payment_totals' => $s['payment_totals'],
                 'seller_totals' => $s['seller_totals'],
                 'opening_cash' => $validated['opening_cash'],
@@ -145,6 +149,8 @@ class CashClosingController extends Controller
         return Inertia::render('admin/pos/closings/Show', [
             ...$data,
             'canReopen' => $user->can('closings.reopen'),
+            // Sin permiso de reportes el balance solo muestra el día de hoy.
+            'canTicket' => $user->can('expenses.view') && ($user->can('reports.view') || $closing->closing_date->isToday()),
         ]);
     }
 
@@ -178,9 +184,11 @@ class CashClosingController extends Controller
             'closing' => $closing,
             'products' => $current['products'],
             'gifts' => $current['gifts'],
+            'expenses' => $current['expenses'],
             'sales' => $sales,
             // Si después del cierre se aprobó alguna cancelación, el total actual difiere.
             'currentTotal' => $current['total_sales'],
+            'currentExpenses' => $current['expenses_total'],
         ];
     }
 

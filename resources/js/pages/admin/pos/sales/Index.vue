@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { FileText, Plus, Receipt } from 'lucide-vue-next';
+import { Ban, FileText, Plus, Receipt } from 'lucide-vue-next';
 import { reactive } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
 import EmptyState from '@/components/pos/EmptyState.vue';
 import Pager from '@/components/pos/Pager.vue';
+import { askCancellation } from '@/lib/cancellation';
 import { applyFilters, dateTime, fixRange, isoDate, money, saleStatusBadge } from '@/lib/pos';
 import type {Paginated} from '@/lib/pos';
 import admin from '@/routes/admin';
@@ -30,6 +31,7 @@ const props = defineProps<{
     filters: Record<string, any>;
     branches: { id: number; name: string }[];
     canAllBranches: boolean;
+    can: { requestCancel: boolean; approve: boolean };
     sellers: { id: number; name: string }[];
     paymentMethods: { id: number; name: string }[];
     statuses: Record<string, string>;
@@ -46,6 +48,9 @@ defineOptions({
 
 const f = reactive({ ...props.filters });
 const search = () => applyFilters(admin.sales.index().url, f);
+
+const cancel = (s: any) =>
+    askCancellation(admin.sales.cancellation(s.id).url, `la venta ${s.folio}`, props.can.approve, 'La venta queda cancelada y las piezas regresan al inventario.');
 </script>
 
 <template>
@@ -149,6 +154,15 @@ const search = () => applyFilters(admin.sales.index().url, f);
                             </td>
                             <td>
                                 <a :href="admin.sales.pdf(s.id).url" target="_blank" class="admin-btn admin-btn-secondary btn-sm" title="PDF de la venta"><FileText :size="13" /> PDF</a>
+                                <button
+                                    v-if="can.requestCancel && s.status !== 'cancelled' && !s.has_pending_request"
+                                    type="button"
+                                    class="admin-btn admin-btn-secondary btn-sm"
+                                    style="margin-left: 6px"
+                                    @click="cancel(s)"
+                                >
+                                    <Ban :size="13" /> {{ can.approve ? 'Cancelar' : 'Solicitar cancelación' }}
+                                </button>
                             </td>
                         </tr>
                         <tr v-if="!sales.data.length">

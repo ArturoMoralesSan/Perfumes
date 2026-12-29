@@ -67,6 +67,8 @@ const search = () => applyFilters(admin.closings.index().url, f);
                             <th class="num">Efectivo</th>
                             <th class="num">Tarjeta</th>
                             <th class="num">Transferencia</th>
+                            <th class="num">Ventas</th>
+                            <th class="num">Gastos</th>
                             <th class="num">Total</th>
                             <th class="num">Diferencia caja</th>
                             <th>Cerró</th>
@@ -81,7 +83,9 @@ const search = () => applyFilters(admin.closings.index().url, f);
                             <td class="num">{{ money(c.cash_total) }}</td>
                             <td class="num">{{ money(c.card_total) }}</td>
                             <td class="num">{{ money(c.transfer_total) }}</td>
-                            <td class="num"><strong>{{ money(c.total_sales) }}</strong></td>
+                            <td class="num">{{ money(c.total_sales) }}</td>
+                            <td class="num">{{ money(c.expenses_total) }}</td>
+                            <td class="num"><strong>{{ money(Number(c.total_sales) - Number(c.expenses_total)) }}</strong></td>
                             <td class="num">
                                 <span class="badge" :class="Number(c.difference) === 0 ? 'badge-green' : Number(c.difference) < 0 ? 'badge-red' : 'badge-amber'">
                                     {{ money(c.difference) }}
@@ -89,7 +93,7 @@ const search = () => applyFilters(admin.closings.index().url, f);
                             </td>
                             <td>{{ c.closed_by?.name }}</td>
                         </tr>
-                        <tr v-if="!closings.data.length"><td colspan="10" class="tbl-empty-cell"><EmptyState :icon="Calculator" text="Aún no hay cierres" sub="Cada cierre del día que registres aparecerá aquí." /></td></tr>
+                        <tr v-if="!closings.data.length"><td colspan="12" class="tbl-empty-cell"><EmptyState :icon="Calculator" text="Aún no hay cierres" sub="Cada cierre del día que registres aparecerá aquí." /></td></tr>
                     </tbody>
                 </table>
             </div>

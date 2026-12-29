@@ -13,7 +13,7 @@ use Inertia\Response;
 use RuntimeException;
 
 /**
- * Solicitudes de cancelación de ventas (aprobación del SuperAdmin).
+ * Solicitudes de cancelación de ventas y gastos (aprobación del SuperAdmin).
  */
 class CancellationRequestController extends Controller
 {
@@ -22,13 +22,19 @@ class CancellationRequestController extends Controller
         $user = $request->user();
         $branchId = BranchAccess::filterId($request);
         $status = $request->input('status', 'all');
+        $kind = $request->input('kind', 'all');
 
         $requests = SaleCancellationRequest::query()
             ->tap(fn ($q) => BranchAccess::scope($q, $branchId))
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
+            ->when($kind === 'sales', fn ($q) => $q->whereNotNull('sale_id'))
+            ->when($kind === 'expenses', fn ($q) => $q->whereNotNull('expense_id'))
             ->with([
                 'sale:id,folio,total,sold_at,status,seller_id',
                 'sale.seller:id,name',
+                'expense:id,expense_type_id,user_id,person_name,amount,date',
+                'expense.type:id,name',
+                'expense.user:id,name',
                 'branch:id,name',
                 'requester:id,name',
                 'reviewer:id,name',
@@ -40,7 +46,7 @@ class CancellationRequestController extends Controller
 
         return Inertia::render('admin/pos/cancellations/Index', [
             'requests' => $requests,
-            'filters' => ['status' => $status, 'branch_id' => $branchId],
+            'filters' => ['status' => $status, 'kind' => $kind, 'branch_id' => $branchId],
             'branches' => BranchAccess::branches($user),
             'canAllBranches' => BranchAccess::all($user),
             'canApprove' => $user->can('cancellations.approve'),
@@ -59,7 +65,9 @@ class CancellationRequestController extends Controller
             return back();
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Cancelación aprobada. El inventario fue regresado a la sucursal.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $cancellation->expense_id
+            ? 'Cancelación aprobada. El gasto ya no se descuenta.'
+            : 'Cancelación aprobada. El inventario fue regresado a la sucursal.']);
 
         return back();
     }

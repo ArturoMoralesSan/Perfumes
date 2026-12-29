@@ -97,7 +97,7 @@ const review = async (n: NotificationItem, action: 'approve' | 'reject') => {
     const transfer = n.type === 'transfer_requested';
     open.value = false;
 
-    const what = transfer ? `el traspaso ${n.data.folio}` : `la cancelación de ${n.data.folio}`;
+    const what = transfer ? `el traspaso ${n.data.folio}` : `la cancelación de ${n.data.expense_id ? '' : 'la venta '}${n.data.folio}`;
     const html = transfer
         ? `<p style="margin:0 0 6px">${escapeHtml(n.data.message)}</p><p style="margin:0">${escapeHtml(n.data.detail ?? '')}</p>`
         : `<p style="margin:0 0 6px">Total: <b>${money(n.data.total)}</b></p><p style="margin:0">Motivo: ${escapeHtml(n.data.reason ?? '')}</p>`;

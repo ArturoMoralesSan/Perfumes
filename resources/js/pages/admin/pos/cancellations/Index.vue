@@ -7,13 +7,13 @@ import { reactive } from 'vue';
 import PageHeader from '@/components/admin/PageHeader.vue';
 import EmptyState from '@/components/pos/EmptyState.vue';
 import Pager from '@/components/pos/Pager.vue';
-import { applyFilters, dateTime, money, requestStatus  } from '@/lib/pos';
+import { applyFilters, dateOnly, dateTime, money, requestStatus  } from '@/lib/pos';
 import type {Paginated} from '@/lib/pos';
 import admin from '@/routes/admin';
 
 const props = defineProps<{
     requests: Paginated<any>;
-    filters: { status: string; branch_id: number | null };
+    filters: { status: string; kind: string; branch_id: number | null };
     branches: { id: number; name: string }[];
     canAllBranches: boolean;
     canApprove: boolean;
@@ -31,11 +31,15 @@ defineOptions({
 const f = reactive({ ...props.filters });
 const search = () => applyFilters(admin.cancellations.index().url, f);
 
+const subject = (r: any): string => (r.expense ? `el gasto de ${r.expense.type?.name}` : `la venta ${r.sale.folio}`);
+
 const review = async (r: any, action: 'approve' | 'reject') => {
     const approve = action === 'approve';
     const result = await Swal.fire({
-        title: approve ? `¿Aprobar cancelación de ${r.sale.folio}?` : `¿Rechazar la solicitud de ${r.sale.folio}?`,
-        text: approve ? 'La venta quedará cancelada y las piezas regresarán al inventario de la sucursal.' : 'La venta seguirá vigente.',
+        title: approve ? `¿Aprobar cancelar ${subject(r)}?` : `¿Rechazar cancelar ${subject(r)}?`,
+        text: r.expense
+            ? approve ? 'El gasto quedará cancelado y dejará de restarse de la caja.' : 'El gasto seguirá vigente.'
+            : approve ? 'La venta quedará cancelada y las piezas regresarán al inventario de la sucursal.' : 'La venta seguirá vigente.',
         input: 'text',
         inputPlaceholder: 'Comentario (opcional)',
         icon: approve ? 'warning' : 'question',
@@ -74,6 +78,14 @@ const review = async (r: any, action: 'approve' | 'reject') => {
                     <option value="all">Todas</option>
                 </select>
             </label>
+            <label>
+                Tipo
+                <select v-model="f.kind" class="admin-form-input">
+                    <option value="all">Ventas y gastos</option>
+                    <option value="sales">Ventas</option>
+                    <option value="expenses">Gastos</option>
+                </select>
+            </label>
             <label v-if="canAllBranches">
                 Sucursal
                 <select v-model="f.branch_id" class="admin-form-input">
@@ -90,9 +102,9 @@ const review = async (r: any, action: 'approve' | 'reject') => {
                     <thead>
                         <tr>
                             <th>Solicitada</th>
-                            <th>Venta</th>
+                            <th>Venta o gasto</th>
                             <th v-if="canAllBranches">Sucursal</th>
-                            <th>Vendedor</th>
+                            <th>Registró</th>
                             <th class="num">Total</th>
                             <th>Solicitó</th>
                             <th>Motivo</th>
@@ -104,12 +116,18 @@ const review = async (r: any, action: 'approve' | 'reject') => {
                         <tr v-for="r in requests.data" :key="r.id">
                             <td>{{ dateTime(r.created_at) }}</td>
                             <td>
-                                <Link :href="admin.sales.show(r.sale.id).url" class="link">{{ r.sale.folio }}</Link>
-                                <div class="muted">{{ dateTime(r.sale.sold_at) }}</div>
+                                <template v-if="r.expense">
+                                    Gasto: {{ r.expense.type?.name }}
+                                    <div class="muted">{{ r.expense.person_name }} · {{ dateOnly(r.expense.date) }}</div>
+                                </template>
+                                <template v-else>
+                                    <Link :href="admin.sales.show(r.sale.id).url" class="link">{{ r.sale.folio }}</Link>
+                                    <div class="muted">{{ dateTime(r.sale.sold_at) }}</div>
+                                </template>
                             </td>
                             <td v-if="canAllBranches">{{ r.branch?.name }}</td>
-                            <td>{{ r.sale.seller?.name ?? '—' }}</td>
-                            <td class="num">{{ money(r.sale.total) }}</td>
+                            <td>{{ (r.expense ? r.expense.user?.name : r.sale.seller?.name) ?? '—' }}</td>
+                            <td class="num">{{ money(r.expense ? r.expense.amount : r.sale.total) }}</td>
                             <td>{{ r.requester?.name }}</td>
                             <td style="max-width: 260px">{{ r.reason }}</td>
                             <td>
@@ -125,7 +143,7 @@ const review = async (r: any, action: 'approve' | 'reject') => {
                             </td>
                         </tr>
                         <tr v-if="!requests.data.length">
-                            <td colspan="9" class="tbl-empty-cell"><EmptyState :icon="Ban" text="No hay solicitudes de cancelación" sub="Cuando alguien pida cancelar una venta, aparecerá aquí." /></td>
+                            <td colspan="9" class="tbl-empty-cell"><EmptyState :icon="Ban" text="No hay solicitudes de cancelación" sub="Cuando alguien pida cancelar una venta o un gasto, aparecerá aquí." /></td>
                         </tr>
                     </tbody>
                 </table>

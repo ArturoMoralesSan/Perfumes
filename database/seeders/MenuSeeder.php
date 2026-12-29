@@ -30,7 +30,14 @@ class MenuSeeder extends Seeder
             ['Cancelaciones', 'Ban', 'admin.cancellations.index', 'cancellations.view'],
         ]);
 
-        $this->menu('Inventario', 'Boxes', 3, [
+        $this->menu('Gastos', 'Wallet', 3, [
+            ['Registrar gasto', 'FilePlus', 'admin.expenses.create', 'expenses.create'],
+            ['Lista de gastos', 'Receipt', 'admin.expenses.index', 'expenses.view'],
+            ['Balance', 'Scale', 'admin.balance.index', 'expenses.view'],
+            ['Tipos de gasto', 'Tag', 'admin.expense-types.index', 'expense-types.manage'],
+        ]);
+
+        $this->menu('Inventario', 'Boxes', 4, [
             ['Existencias', 'Package', 'admin.inventory.index', 'inventory.view'],
             ['Fragancias', 'Droplets', 'admin.fragrance-stock.index', 'inventory.view'],
             ['Entradas y ajustes', 'PackagePlus', 'admin.inventory.entry', 'inventory.entry'],
@@ -39,7 +46,7 @@ class MenuSeeder extends Seeder
             ['Productos / envases', 'SprayCan', 'admin.products.index', 'products.view'],
         ]);
 
-        $this->menu('Administración', 'Settings', 4, [
+        $this->menu('Administración', 'Settings', 5, [
             ['Sucursales', 'Store', 'admin.branches.index', 'branches.view'],
             ['Formas de pago', 'CreditCard', 'admin.payment-methods.index', 'payment-methods.view'],
             ['Usuarios', 'Users', 'admin.users.index', 'users.view'],

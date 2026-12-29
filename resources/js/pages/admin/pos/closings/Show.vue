@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, FileText, Package, Receipt, RotateCcw, UsersRound } from 'lucide-vue-next';
+import { ArrowLeft, FileText, Package, Printer, Receipt, RotateCcw, UsersRound, Wallet } from 'lucide-vue-next';
 import Swal from 'sweetalert2';
 
 import EmptyState from '@/components/pos/EmptyState.vue';
@@ -14,7 +14,10 @@ const props = defineProps<{
     gifts: { product: string; unit: string; aroma: string | null; seller: string; quantity: number; grams: number }[];
     sales: any[];
     currentTotal: number;
+    currentExpenses: number;
     canReopen: boolean;
+    canTicket: boolean;
+    expenses: { id: number; type: string; person_name: string; user: string | null; amount: number }[];
 }>();
 
 defineOptions({
@@ -43,6 +46,8 @@ const reopen = async () => {
 };
 
 const c = props.closing;
+const day = String(props.closing.closing_date).substring(0, 10);
+const ticketUrl = admin.balance.ticket({ query: { from: day, to: day, branch_id: props.closing.branch_id } }).url;
 const pdfUrl = admin.closings.pdf(props.closing.id).url;
 </script>
 
@@ -58,6 +63,7 @@ const pdfUrl = admin.closings.pdf(props.closing.id).url;
             </div>
             <div class="admin-page-header-actions no-print">
                 <Link :href="admin.closings.index().url" class="admin-btn admin-btn-secondary"><ArrowLeft :size="14" /> Cierres</Link>
+                <a v-if="canTicket" :href="ticketUrl" target="_blank" class="admin-btn admin-btn-secondary"><Printer :size="14" /> Ticket del día</a>
                 <a :href="pdfUrl" target="_blank" class="admin-btn admin-btn-primary"><FileText :size="14" /> PDF del cierre</a>
                 <button v-if="canReopen" type="button" class="admin-btn admin-btn-danger" @click="reopen"><RotateCcw :size="14" /> Reabrir día</button>
             </div>
@@ -67,12 +73,17 @@ const pdfUrl = admin.closings.pdf(props.closing.id).url;
             Después del cierre se aprobaron cancelaciones: el total actual de ventas del día es {{ money(currentTotal) }} (al cierre: {{ money(c.total_sales) }}).
         </div>
 
+        <div v-if="Math.abs(currentExpenses - Number(c.expenses_total)) > 0.009" class="alert alert-warn">
+            Después del cierre se cancelaron gastos: el total actual de gastos del día es {{ money(currentExpenses) }} (al cierre: {{ money(c.expenses_total) }}).
+        </div>
+
         <div class="kpi-grid">
             <div class="kpi accent-blue"><div class="kpi-label">Total vendido</div><div class="kpi-value">{{ money(c.total_sales) }}</div><div class="kpi-sub">{{ c.sales_count }} ventas · {{ c.items_count }} piezas</div></div>
             <div class="kpi accent-green"><div class="kpi-label">Efectivo</div><div class="kpi-value">{{ money(c.cash_total) }}</div></div>
             <div class="kpi accent-purple"><div class="kpi-label">Tarjeta</div><div class="kpi-value">{{ money(c.card_total) }}</div></div>
             <div class="kpi accent-pink"><div class="kpi-label">Transferencia</div><div class="kpi-value">{{ money(c.transfer_total) }}</div></div>
-            <div class="kpi accent-red"><div class="kpi-label">Canceladas</div><div class="kpi-value">{{ c.cancelled_count }}</div></div>
+            <div class="kpi accent-red"><div class="kpi-label">Gastos</div><div class="kpi-value">{{ money(c.expenses_total) }}</div><div class="kpi-sub">Ventas menos gastos: {{ money(Number(c.total_sales) - Number(c.expenses_total)) }}</div></div>
+            <div class="kpi"><div class="kpi-label">Canceladas</div><div class="kpi-value">{{ c.cancelled_count }}</div></div>
         </div>
 
         <div class="panel-grid">
@@ -82,6 +93,7 @@ const pdfUrl = admin.closings.pdf(props.closing.id).url;
                     <dl class="dl">
                         <dt>Fondo inicial</dt><dd>{{ money(c.opening_cash) }}</dd>
                         <dt>Ventas en efectivo</dt><dd>{{ money(c.cash_total) }}</dd>
+                        <dt>Gastos</dt><dd>−{{ money(c.expenses_total) }}</dd>
                         <dt>Efectivo esperado</dt><dd>{{ money(c.cash_expected) }}</dd>
                         <dt>Efectivo contado</dt><dd>{{ money(c.cash_counted) }}</dd>
                         <dt>Diferencia</dt>
@@ -108,6 +120,19 @@ const pdfUrl = admin.closings.pdf(props.closing.id).url;
                     </tbody>
                 </table>
             </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">
+                <h2 class="panel-title">Gastos del día</h2>
+            </div>
+            <table class="tbl">
+                <thead><tr><th>Tipo</th><th>Pagado a</th><th>Registró</th><th class="num">Monto</th></tr></thead>
+                <tbody>
+                    <tr v-for="e in expenses" :key="e.id"><td>{{ e.type }}</td><td>{{ e.person_name }}</td><td>{{ e.user ?? '—' }}</td><td class="num">{{ money(e.amount) }}</td></tr>
+                    <tr v-if="!expenses.length"><td colspan="4" class="tbl-empty-cell"><EmptyState :icon="Wallet" small text="Sin gastos" sub="No se registraron gastos este día." /></td></tr>
+                </tbody>
+            </table>
         </div>
 
         <GiftsPanel :gifts="gifts" />

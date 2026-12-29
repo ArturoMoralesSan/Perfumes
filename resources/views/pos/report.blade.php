@@ -36,6 +36,7 @@
 
     <table class="head">
         <tr>
+            @include('pos.partials.pdf-logo')
             <td>
                 <h1>{{ $title }}</h1>
                 <div>{{ $appName }} · {{ $branch }}</div>
