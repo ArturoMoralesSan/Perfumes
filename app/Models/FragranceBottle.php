@@ -15,10 +15,10 @@ class FragranceBottle extends Model
     public const LOCATIONS = [
         'en_uso' => 'En uso',
         'centro' => 'Centro',
-        'pizeta_super' => 'Pizeta Walmart',
         'super' => 'Al súper',
         'viejos' => 'Viejos',
         'nuevos' => 'Nuevos',
+        'terminado' => 'Terminado', // se vació al vender; ya no cuenta como frasco disponible
     ];
 
     protected $fillable = ['branch_id', 'aroma_id', 'location', 'grams', 'notes'];

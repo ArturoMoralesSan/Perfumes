@@ -40,6 +40,7 @@ const typeBadge: Record<string, string> = {
     entrada: 'badge-green',
     ajuste: 'badge-amber',
     baja: 'badge-red',
+    lugar: 'badge-blue',
 };
 </script>
 

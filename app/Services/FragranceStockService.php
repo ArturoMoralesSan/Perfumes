@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Models\Aroma;
 use App\Models\FragranceBottle;
+use App\Models\FragranceLocationOrder;
 use App\Models\FragranceMovement;
 use App\Models\Product;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -45,20 +47,29 @@ class FragranceStockService
 
     /**
      * Descuenta gramos de los frascos de la fragancia.
-     * Primero los frascos "En uso" y luego los demás; en cada grupo, el de menos gramos primero.
+     * Primero los frascos "En uso" y luego los demás según el orden de uso de los lugares
+     * (se acomoda en Fragancias); en cada lugar, el de menos gramos primero.
      * Si uno no alcanza, se completa con el siguiente.
+     * El frasco que se vacía pasa a "Terminado" y, si ya no queda ninguno en uso, el siguiente pasa a "En uso".
      * Con 0 g (producto sin gramos capturados) no descuenta, pero la fragancia debe tener stock.
+     *
+     * @return string|null Aviso para el vendedor cuando se terminó un frasco.
      */
-    public function consume(int $branchId, int $aromaId, float $grams, ?Model $reference = null, ?string $notes = null, ?int $userId = null): void
+    public function consume(int $branchId, int $aromaId, float $grams, ?Model $reference = null, ?string $notes = null, ?int $userId = null): ?string
     {
         $this->ensureTransaction();
         $grams = max(round($grams, 2), 0.0);
+
+        $order = FragranceLocationOrder::ordered();
+        $places = implode(', ', array_fill(0, count($order), '?'));
 
         $bottles = FragranceBottle::query()
             ->where('branch_id', $branchId)
             ->where('aroma_id', $aromaId)
             ->where('grams', '>', 0)
-            ->orderByRaw('CASE WHEN location = ? THEN 0 ELSE 1 END', ['en_uso'])
+            // FIELD da 0 a un lugar fuera de la lista: esos van al final.
+            ->orderByRaw("FIELD(location, {$places}) = 0", $order)
+            ->orderByRaw("FIELD(location, {$places})", $order)
             ->orderBy('grams')
             ->orderBy('id')
             ->lockForUpdate()
@@ -85,6 +96,67 @@ class FragranceStockService
             $this->change($bottle, -$take, 'venta', $reference, $notes, $userId);
             $pending = round($pending - $take, 2);
         }
+
+        return $grams > 0 ? $this->rotate($bottles, $aromaId, $reference, $userId) : null;
+    }
+
+    /**
+     * Después de vender: los frascos vacíos pasan a "Terminado" y el siguiente con gramos a "En uso".
+     * Los frascos sin gramos capturados no entran, porque no se sabe cuánto tienen.
+     *
+     * @param  Collection<int, FragranceBottle>  $bottles  Frascos que tenían gramos, en el orden en que se usan.
+     */
+    private function rotate(Collection $bottles, int $aromaId, ?Model $reference, ?int $userId): ?string
+    {
+        $empty = $bottles->filter(fn (FragranceBottle $b) => $b->grams <= 0);
+        $empty->each(fn (FragranceBottle $b) => $this->relocate($b, 'terminado', $reference, $userId));
+
+        $left = $bottles->filter(fn (FragranceBottle $b) => $b->grams > 0);
+        $next = $left->contains('location', 'en_uso') ? null : $left->first();
+        $from = $next ? (FragranceBottle::LOCATIONS[$next->location] ?? $next->location) : null;
+
+        if ($next) {
+            $this->relocate($next, 'en_uso', $reference, $userId);
+        }
+
+        if ($empty->isEmpty()) {
+            return null;
+        }
+
+        $aroma = Aroma::find($aromaId);
+
+        return "Se terminó un frasco de {$aroma?->code} {$aroma?->name}. ".match (true) {
+            $next !== null => "Ahora está en uso uno de \"{$from}\" con ".self::format($next->grams).' g.',
+            $left->isNotEmpty() => 'Sigue el otro que está en uso.',
+            default => 'Ya no quedan frascos con gramos.',
+        };
+    }
+
+    /** Cambia el lugar del frasco y lo deja en el historial (los gramos no cambian). */
+    private function relocate(FragranceBottle $bottle, string $location, ?Model $reference, ?int $userId): void
+    {
+        if ($bottle->location === $location) {
+            return;
+        }
+
+        $label = fn (string $key) => FragranceBottle::LOCATIONS[$key] ?? $key;
+        $notes = "Automático: de {$label($bottle->location)} a {$label($location)}";
+
+        $bottle->update(['location' => $location]);
+
+        FragranceMovement::create([
+            'branch_id' => $bottle->branch_id,
+            'aroma_id' => $bottle->aroma_id,
+            'fragrance_bottle_id' => $bottle->id,
+            'user_id' => $userId,
+            'type' => 'lugar',
+            'grams' => 0,
+            'grams_before' => $bottle->grams,
+            'grams_after' => $bottle->grams,
+            'reference_type' => $reference?->getMorphClass(),
+            'reference_id' => $reference?->getKey(),
+            'notes' => $notes,
+        ]);
     }
 
     /**
@@ -115,6 +187,11 @@ class FragranceStockService
             ]);
 
             $this->change($bottle, abs($movement->grams), 'cancelacion', $reference, $notes, $userId);
+
+            // Un frasco terminado que recupera gramos vuelve a estar en uso.
+            if ($bottle->location === 'terminado') {
+                $this->relocate($bottle, 'en_uso', $reference, $userId);
+            }
         }
     }
 

@@ -4,15 +4,18 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Aroma;
+use App\Models\AromaPrice;
 use App\Models\Branch;
 use App\Models\FragranceBottle;
 use App\Models\FragranceMovement;
+use App\Models\Product;
 use App\Services\FragranceStockService;
 use App\Support\BranchAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -31,9 +34,11 @@ class AromaController extends Controller
     {
         $data = $this->validated($request);
         [$branchId, $bottles] = $this->bottlesInput($request);
+        $prices = $this->pricesInput($request);
 
-        DB::transaction(function () use ($data, $branchId, $bottles, $stock, $request) {
+        DB::transaction(function () use ($data, $branchId, $bottles, $prices, $stock, $request) {
             $aroma = Aroma::create($data);
+            $this->syncPrices($aroma, $prices);
             $this->syncBottles($aroma, $branchId, $bottles, $stock, $request->user()->id);
         });
 
@@ -51,9 +56,11 @@ class AromaController extends Controller
     {
         $data = $this->validated($request, $aroma);
         [$branchId, $bottles] = $this->bottlesInput($request);
+        $prices = $this->pricesInput($request);
 
-        DB::transaction(function () use ($aroma, $data, $branchId, $bottles, $stock, $request) {
+        DB::transaction(function () use ($aroma, $data, $branchId, $bottles, $prices, $stock, $request) {
             $aroma->update($data);
+            $this->syncPrices($aroma, $prices);
             $this->syncBottles($aroma, $branchId, $bottles, $stock, $request->user()->id);
         });
 
@@ -83,6 +90,7 @@ class AromaController extends Controller
     {
         $user = $request->user();
         $branchId = BranchAccess::operatingId($request, $request->integer('branch_id') ?: null);
+        $canPrices = $user->can('products.edit');
 
         return Inertia::render('admin/aromas/Form', [
             'aroma' => $aroma,
@@ -91,11 +99,56 @@ class AromaController extends Controller
             'branch' => $branchId ? Branch::query()->find($branchId, ['id', 'name']) : null,
             'branches' => BranchAccess::all($user) ? BranchAccess::branches($user) : [],
             'bottles' => $aroma && $branchId
-                ? FragranceBottle::query()->where('aroma_id', $aroma->id)->where('branch_id', $branchId)->orderBy('id')->get(['id', 'location', 'grams', 'notes'])
+                ? FragranceBottle::query()->where('aroma_id', $aroma->id)->where('branch_id', $branchId)->orderByRaw("location = 'terminado'")->orderBy('id')->get(['id', 'location', 'grams', 'notes'])
                 : [],
             // Los frascos se capturan con el permiso de entradas y ajustes de inventario.
             'canBottles' => $user->can('inventory.entry') && $branchId,
+            // Los precios especiales los captura quien puede cambiar precios de productos.
+            'canPrices' => $canPrices,
+            'prices' => $canPrices && $aroma ? $aroma->prices()->whereIn('product_id', $this->pricedProducts()->select('id'))->orderBy('id')->get(['product_id', 'price']) : [],
+            'products' => $canPrices ? $this->pricedProducts()->orderBy('category')->orderBy('name')->get(['id', 'name', 'unit', 'price']) : [],
+            'copyFrom' => $canPrices
+                ? Aroma::query()->whereHas('prices')->when($aroma, fn ($q) => $q->whereKeyNot($aroma->id))
+                    ->with('prices:id,aroma_id,product_id,price')->orderBy('name')->get(['id', 'code', 'name'])
+                : [],
         ]);
+    }
+
+    /** Productos que llevan fragancia: los únicos que pueden tener precio especial. */
+    private function pricedProducts()
+    {
+        return Product::query()->where('is_refillable', true);
+    }
+
+    /** Precios especiales del formulario; null = no se tocan (sin permiso o no enviados). */
+    private function pricesInput(Request $request): ?array
+    {
+        if (! $request->user()->can('products.edit') || ! $request->has('prices')) {
+            return null;
+        }
+
+        return $request->validate([
+            'prices' => ['array', 'max:200'],
+            'prices.*.product_id' => ['required', 'integer', 'distinct', Rule::exists('products', 'id')->where('is_refillable', true)->whereNull('deleted_at')],
+            'prices.*.price' => ['required', 'numeric', 'min:0.01', 'max:999999', 'decimal:0,2'],
+        ], [
+            'prices.*.product_id.required' => 'Elige el producto.',
+            'prices.*.product_id.distinct' => 'Este producto está repetido.',
+            'prices.*.price.*' => 'Escribe un precio mayor a 0, con máximo 2 decimales.',
+        ])['prices'] ?? [];
+    }
+
+    private function syncPrices(Aroma $aroma, ?array $prices): void
+    {
+        if ($prices === null) {
+            return;
+        }
+
+        $aroma->prices()->whereNotIn('product_id', array_column($prices, 'product_id'))->delete();
+
+        foreach ($prices as $row) {
+            AromaPrice::updateOrCreate(['aroma_id' => $aroma->id, 'product_id' => $row['product_id']], ['price' => $row['price']]);
+        }
     }
 
     /**
@@ -121,6 +174,12 @@ class AromaController extends Controller
         ], [
             'bottles.*.grams.required' => 'Escribe los gramos del frasco (0 si aún no se pesa).',
         ]);
+
+        foreach ($data['bottles'] ?? [] as $i => $row) {
+            if ($row['location'] === 'terminado' && (float) $row['grams'] > 0 && empty($row['remove'])) {
+                throw ValidationException::withMessages(["bottles.{$i}.grams" => 'Un frasco terminado va con 0 g. Si todavía tiene, cambia su lugar.']);
+            }
+        }
 
         $branchId = BranchAccess::operatingId($request, $data['branch_id'] ?? null);
         BranchAccess::ensure($request->user(), $branchId);

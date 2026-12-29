@@ -37,7 +37,11 @@ defineOptions({
 });
 
 const types = {
-    entrada: { label: 'Entrada de mercancía', help: 'Captura las piezas que llegaron y elige dónde se guardan. Se suman a la existencia.', col: 'Piezas que entran' },
+    entrada: {
+        label: 'Agregar o quitar piezas',
+        help: 'En "Entran" captura las piezas que llegaron; en "Se quitan", las que se capturaron de más. Se aplican en el lugar elegido (cajón o vitrina).',
+        col: 'Entran',
+    },
     ajuste: {
         label: 'Conteo físico (vitrina y cajón)',
         help: 'Captura lo que contaste en vitrina y en cajón; el sistema calcula la diferencia. Deja vacíos los productos que no contaste.',
@@ -53,6 +57,7 @@ type TypeKey = keyof typeof types;
 const type = ref<TypeKey>((props.type in types ? props.type : 'entrada') as TypeKey);
 const location = ref<'cajon' | 'vitrina'>('cajon');
 const qty = reactive<Record<number, number | null>>({});
+const removeQty = reactive<Record<number, number | null>>({});
 const countShowcase = reactive<Record<number, number | null>>({});
 const countDrawer = reactive<Record<number, number | null>>({});
 const filter = ref('');
@@ -78,6 +83,12 @@ const captured = computed(() => {
             }));
     }
 
+    if (type.value === 'entrada') {
+        return props.products
+            .filter((p) => Number(qty[p.id] || 0) > 0 || Number(removeQty[p.id] || 0) > 0)
+            .map((p) => ({ product_id: p.id, quantity: Number(qty[p.id] || 0), remove: Number(removeQty[p.id] || 0) }));
+    }
+
     return props.products
         .filter((p) => filled(qty[p.id]) && Number(qty[p.id]) > 0)
         .map((p) => ({ product_id: p.id, quantity: Number(qty[p.id]) }));
@@ -93,6 +104,16 @@ const after = (p: Product): [number, number] | null => {
         return [filled(countShowcase[p.id]) ? Number(countShowcase[p.id]) : p.showcase, filled(countDrawer[p.id]) ? Number(countDrawer[p.id]) : p.drawer];
     }
 
+    if (type.value === 'entrada') {
+        if (!filled(qty[p.id]) && !filled(removeQty[p.id])) {
+            return null;
+        }
+
+        const change = Number(qty[p.id] || 0) - Number(removeQty[p.id] || 0);
+
+        return location.value === 'vitrina' ? [p.showcase + change, p.drawer] : [p.showcase, p.drawer + change];
+    }
+
     if (!filled(qty[p.id])) {
         return null;
     }
@@ -100,8 +121,6 @@ const after = (p: Product): [number, number] | null => {
     const n = Number(qty[p.id]);
 
     switch (type.value) {
-        case 'entrada':
-            return location.value === 'vitrina' ? [p.showcase + n, p.drawer] : [p.showcase, p.drawer + n];
         case 'a_vitrina':
             return [p.showcase + n, p.drawer - n];
         case 'a_cajon':
@@ -153,7 +172,7 @@ const notesRequired = computed(() => type.value === 'ajuste' || type.value === '
                     </select>
                 </label>
                 <label v-if="type === 'entrada'">
-                    Se guarda en
+                    Lugar
                     <select v-model="location" class="admin-form-input">
                         <option value="cajon">Cajón</option>
                         <option value="vitrina">Vitrina</option>
@@ -189,6 +208,7 @@ const notesRequired = computed(() => type.value === 'ajuste' || type.value === '
                                     <th class="num">Conteo cajón</th>
                                 </template>
                                 <th v-else class="num">{{ types[type].col }}</th>
+                                <th v-if="type === 'entrada'" class="num">Se quitan</th>
                                 <th class="num">Quedará (vitrina / cajón)</th>
                             </tr>
                         </thead>
@@ -206,7 +226,8 @@ const notesRequired = computed(() => type.value === 'ajuste' || type.value === '
                                     <td class="num"><input v-model.number="countShowcase[p.id]" type="number" min="0" class="qty-input" :placeholder="String(p.showcase)" /></td>
                                     <td class="num"><input v-model.number="countDrawer[p.id]" type="number" min="0" class="qty-input" :placeholder="String(p.drawer)" /></td>
                                 </template>
-                                <td v-else class="num"><input v-model.number="qty[p.id]" type="number" min="0" class="qty-input" /></td>
+                                <td v-else class="num"><input v-model.number="qty[p.id]" type="number" min="0" class="qty-input" :aria-label="`${types[type].col}: ${p.name}`" /></td>
+                                <td v-if="type === 'entrada'" class="num"><input v-model.number="removeQty[p.id]" type="number" min="0" class="qty-input" :aria-label="`Se quitan: ${p.name}`" /></td>
                                 <td class="num">
                                     <template v-if="after(p)">
                                         <strong :style="after(p)![0] < 0 || after(p)![1] < 0 ? 'color: var(--sc-page-red)' : ''">
@@ -224,7 +245,7 @@ const notesRequired = computed(() => type.value === 'ajuste' || type.value === '
 
             <div class="admin-form-actions">
                 <button type="button" class="admin-btn admin-btn-primary" :disabled="form.processing || !captured.length" @click="submit">
-                    Registrar {{ types[type].label.toLowerCase() }} ({{ captured.length }})
+                    {{ type === 'entrada' ? 'Guardar cambios' : `Registrar ${types[type].label.toLowerCase()}` }} ({{ captured.length }})
                 </button>
             </div>
         </template>

@@ -152,6 +152,10 @@ Route::middleware(['auth', 'verified'])
             ->name('fragrance-stock.index')
             ->middleware('permission:inventory.view');
 
+        Route::put('inventario-fragancias/orden', [FragranceInventoryController::class, 'updateOrder'])
+            ->name('fragrance-stock.order')
+            ->middleware('permission:fragancias.edit');
+
         Route::get('inventario-fragancias/movimientos', [FragranceInventoryController::class, 'movements'])
             ->name('fragrance-stock.movements')
             ->middleware('permission:inventory.movements');

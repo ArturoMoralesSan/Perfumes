@@ -17,6 +17,7 @@ class FragranceMovement extends Model
         'entrada' => 'Frasco nuevo',
         'ajuste' => 'Ajuste de gramos',
         'baja' => 'Frasco dado de baja',
+        'lugar' => 'Cambio de lugar',
     ];
 
     protected $fillable = [

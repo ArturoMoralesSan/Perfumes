@@ -3,6 +3,7 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { ArrowLeft, Plus, RotateCcw, Save, Trash2 } from 'lucide-vue-next';
 import { computed, watch } from 'vue';
 
+import { money } from '@/lib/pos';
 import admin from '@/routes/admin';
 
 interface BottleRow {
@@ -13,6 +14,11 @@ interface BottleRow {
     remove: boolean;
 }
 
+interface PriceRow {
+    product_id: number | null;
+    price: number | string | null;
+}
+
 const props = defineProps<{
     aroma: any | null;
     genders: Record<string, string>;
@@ -21,6 +27,10 @@ const props = defineProps<{
     branches: { id: number; name: string }[];
     bottles: { id: number; location: string; grams: number; notes: string | null }[];
     canBottles: boolean;
+    canPrices: boolean;
+    prices: { product_id: number; price: number }[];
+    products: { id: number; name: string; unit: string; price: number | string }[];
+    copyFrom: { id: number; code: string; name: string; prices: { product_id: number; price: number }[] }[];
 }>();
 
 defineOptions({
@@ -42,6 +52,7 @@ const form = useForm({
     is_active: props.aroma?.is_active ?? true,
     branch_id: props.branch?.id ?? null,
     bottles: props.bottles.map((b) => ({ id: b.id, location: b.location, grams: Number(b.grams), notes: b.notes ?? '', remove: false })) as BottleRow[],
+    prices: props.prices.map((p) => ({ product_id: p.product_id, price: Number(p.price) })) as PriceRow[],
 });
 
 /* ------- Frascos: lugar y gramos ------- */
@@ -66,6 +77,42 @@ if (!props.aroma && props.canBottles) {
     addBottle();
 }
 
+/* ------- Precios especiales ------- */
+const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === '';
+
+const addPrice = (): void => {
+    form.prices.push({ product_id: null, price: null });
+};
+
+const normalPrice = (id: number | null): string => {
+    const p = props.products.find((x) => x.id === id);
+
+    return p ? `${money(p.price)}${p.unit === 'g' ? ' /g' : ''}` : '—';
+};
+
+/** Un producto solo puede tener un precio especial. */
+const priceTaken = (id: number, row: PriceRow): boolean => form.prices.some((r) => r !== row && r.product_id === id);
+
+/** Trae los precios de otra fragancia (reemplaza los que haya; se aplican al guardar). */
+const copyPrices = (e: Event): void => {
+    const select = e.target as HTMLSelectElement;
+    const source = props.copyFrom.find((a) => a.id === Number(select.value));
+
+    if (source) {
+        form.prices = source.prices
+            .filter((p) => props.products.some((x) => x.id === p.product_id))
+            .map((p) => ({ product_id: p.product_id, price: Number(p.price) }));
+    }
+
+    select.value = '';
+};
+
+const priceError = (i: number): string | undefined => {
+    const errors = form.errors as Record<string, string>;
+
+    return errors[`prices.${i}.product_id`] ?? errors[`prices.${i}.price`];
+};
+
 /** Cambiar de sucursal recarga los frascos de esa sucursal. */
 const changeBranch = (): void => {
     const url = props.aroma ? admin.aromas.edit(props.aroma.id).url : admin.aromas.create().url;
@@ -89,10 +136,14 @@ watch(
 );
 
 const submit = () => {
+    // Las filas de precio vacías se ignoran.
+    form.prices = form.prices.filter((p) => p.product_id || !isEmpty(p.price));
+
     const send = form.transform((data) => ({
         ...data,
         // Una fila nueva sin gramos escritos no crea frasco.
         bottles: props.canBottles ? data.bottles.filter((b) => b.id || (b.grams !== null && String(b.grams) !== '')).map((b) => ({ ...b, grams: Number(b.grams) || 0, notes: b.notes || null })) : undefined,
+        prices: props.canPrices ? data.prices : undefined,
     }));
 
     if (editing) {
@@ -197,6 +248,44 @@ const submit = () => {
                     <div class="bottles-foot">
                         <button type="button" class="admin-btn admin-btn-secondary btn-sm" @click="addBottle"><Plus :size="13" /> Agregar frasco</button>
                         <span>Total: <strong>{{ Math.round(totalGrams * 100) / 100 }} g</strong></span>
+                    </div>
+                </div>
+
+                <div v-if="canPrices" class="bottles-card">
+                    <div class="bottles-head">
+                        <div>
+                            <p class="admin-form-status-title">Precios especiales</p>
+                            <p class="admin-form-help" style="margin: 0">Solo si esta fragancia cuesta distinto. Los productos que no agregues se cobran a su precio normal.</p>
+                        </div>
+                        <label v-if="copyFrom.length" class="bottle-field">
+                            Copiar precios de
+                            <select class="admin-form-input" @change="copyPrices">
+                                <option value="">Elige una fragancia…</option>
+                                <option v-for="a in copyFrom" :key="a.id" :value="a.id">{{ a.code }} · {{ a.name }}</option>
+                            </select>
+                        </label>
+                    </div>
+
+                    <div v-for="(p, i) in form.prices" :key="i" class="bottle-row">
+                        <label class="bottle-field">
+                            Producto
+                            <select v-model="p.product_id" class="admin-form-input" :class="{ 'has-error': priceError(i) }">
+                                <option :value="null" disabled>Elige el producto…</option>
+                                <option v-for="x in products" :key="x.id" :value="x.id" :disabled="priceTaken(x.id, p)">{{ x.name }}</option>
+                            </select>
+                        </label>
+                        <span class="bottle-n">Normal: {{ normalPrice(p.product_id) }}</span>
+                        <label class="bottle-field">
+                            Precio con esta fragancia
+                            <input v-model.number="p.price" type="number" min="0.01" step="0.01" class="admin-form-input bottle-grams" :class="{ 'has-error': priceError(i) }" placeholder="Ej. 290" />
+                        </label>
+                        <button type="button" class="admin-btn admin-btn-secondary btn-sm" title="Quitar precio especial" @click="form.prices.splice(i, 1)"><Trash2 :size="13" /></button>
+                        <p v-if="priceError(i)" class="admin-form-error" style="width: 100%">{{ priceError(i) }}</p>
+                    </div>
+                    <p v-if="!form.prices.length" class="muted" style="margin: 0">Sin precios especiales: se cobra el precio normal de cada producto.</p>
+
+                    <div class="bottles-foot">
+                        <button type="button" class="admin-btn admin-btn-secondary btn-sm" @click="addPrice"><Plus :size="13" /> Agregar precio</button>
                     </div>
                 </div>
 

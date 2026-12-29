@@ -2,7 +2,7 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import { ChevronDown, ChevronRight, Edit, FlaskConical, History, Plus, Trash2 } from 'lucide-vue-next';
 import Swal from 'sweetalert2';
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 
 import PageHeader from '@/components/admin/PageHeader.vue';
 import EmptyState from '@/components/pos/EmptyState.vue';
@@ -33,6 +33,8 @@ interface Row {
 const props = defineProps<{
     rows: Row[];
     locations: Record<string, string>;
+    /** Lugares en el orden en que se usan; el primero siempre es "en_uso". */
+    locationOrder: string[];
     genders: Record<string, string>;
     branches: { id: number; name: string }[];
     canAllBranches: boolean;
@@ -58,6 +60,9 @@ defineOptions({
 const f = reactive({ ...props.filters });
 const search = () => applyFilters(admin.fragranceStock.index().url, f);
 
+/** Los terminados no llevan columna: se ven al abrir la fragancia. */
+const columns = Object.fromEntries(Object.entries(props.locations).filter(([key]) => key !== 'terminado'));
+
 const grams = (g: number): string => `${num(Math.round(g * 100) / 100)} g`;
 const genderBadge: Record<string, string> = { M: 'badge-blue', F: 'badge-purple', MF: 'badge-green' };
 
@@ -73,6 +78,32 @@ const toggle = (id: number): void => {
     }
 
     open.value = s;
+};
+
+/* ------- Orden de uso de los lugares ------- */
+const order = ref<string[]>([...props.locationOrder]);
+const savedOrder = computed(() => props.locationOrder.join());
+const orderChanged = computed(() => order.value.join() !== savedOrder.value);
+const savingOrder = ref(false);
+
+/** Los lugares se muestran siempre en el mismo sitio; lo que cambia es su número. */
+const orderPlaces = props.locationOrder.filter((key) => key !== 'en_uso');
+
+/** Al elegir un número ocupado, los dos lugares se intercambian. */
+const setPosition = (key: string, e: Event): void => {
+    const to = Number((e.target as HTMLSelectElement).value) - 1;
+    const list = [...order.value];
+    const from = list.indexOf(key);
+    [list[from], list[to]] = [list[to], list[from]];
+    order.value = list;
+};
+
+const saveOrder = (): void => {
+    router.put(
+        admin.fragranceStock.order().url,
+        { order: order.value.filter((key) => key !== 'en_uso') },
+        { ...opts, onStart: () => (savingOrder.value = true), onFinish: () => (savingOrder.value = false) },
+    );
 };
 
 const opts = { preserveScroll: true, preserveState: true };
@@ -139,6 +170,24 @@ const destroyAroma = async (row: Row): Promise<void> => {
             <button type="submit" class="admin-btn admin-btn-primary">Filtrar</button>
         </form>
 
+        <div v-if="canEditAroma" class="pos-filters">
+            <div style="flex: 1 1 100%">
+                <strong>Orden de uso</strong>
+                <p class="muted" style="margin: 2px 0 0">Cuando se termina el frasco en uso, se toma el siguiente según este orden. Aplica a todas las fragancias. Si eliges un número que ya tiene otro lugar, se intercambian.</p>
+            </div>
+            <label>
+                {{ locations.en_uso }}
+                <select class="admin-form-input order-input" disabled><option>1</option></select>
+            </label>
+            <label v-for="key in orderPlaces" :key="key">
+                {{ locations[key] }}
+                <select class="admin-form-input order-input" :value="order.indexOf(key) + 1" @change="setPosition(key, $event)">
+                    <option v-for="n in orderPlaces.length" :key="n" :value="n + 1">{{ n + 1 }}</option>
+                </select>
+            </label>
+            <button type="button" class="admin-btn admin-btn-primary" :disabled="!orderChanged || savingOrder" @click="saveOrder">Guardar orden</button>
+        </div>
+
         <div class="kpi-grid">
             <div class="kpi accent-blue"><div class="kpi-label">Frascos</div><div class="kpi-value">{{ num(summary.bottles) }}</div></div>
             <div class="kpi accent-green"><div class="kpi-label">Gramos en total</div><div class="kpi-value">{{ grams(summary.grams) }}</div></div>
@@ -159,7 +208,7 @@ const destroyAroma = async (row: Row): Promise<void> => {
                             <th>Clave</th>
                             <th>Fragancia</th>
                             <th>Tipo</th>
-                            <th v-for="(label, key) in locations" :key="key" class="num loc">{{ label }}</th>
+                            <th v-for="(label, key) in columns" :key="key" class="num loc">{{ label }}</th>
                             <th class="num">Frascos</th>
                             <th class="num">Gramos</th>
                             <th v-if="canEditAroma || canDeleteAroma" class="num">Acciones</th>
@@ -167,7 +216,7 @@ const destroyAroma = async (row: Row): Promise<void> => {
                     </thead>
                     <tbody>
                         <template v-for="r in rows" :key="r.id">
-                            <tr class="frag-row" :class="{ 'row-low': r.count > 0 && r.grams <= 0 }" @click="toggle(r.id)">
+                            <tr class="frag-row" :class="{ 'row-low': r.bottles.length > 0 && r.grams <= 0 }" @click="toggle(r.id)">
                                 <td class="caret"><component :is="open.has(r.id) ? ChevronDown : ChevronRight" :size="15" /></td>
                                 <td><strong>{{ r.code }}</strong></td>
                                 <td>
@@ -176,7 +225,7 @@ const destroyAroma = async (row: Row): Promise<void> => {
                                     <span v-if="r.pending" class="badge badge-amber" style="margin-left: 6px">{{ r.pending }} sin gramos</span>
                                 </td>
                                 <td><span class="badge" :class="genderBadge[r.gender]">{{ genders[r.gender] }}</span></td>
-                                <td v-for="(label, key) in locations" :key="key" class="num loc" :class="{ muted: !r.by_location[key] }">{{ r.by_location[key] || '—' }}</td>
+                                <td v-for="(label, key) in columns" :key="key" class="num loc" :class="{ muted: !r.by_location[key] }">{{ r.by_location[key] || '—' }}</td>
                                 <td class="num"><strong>{{ r.count }}</strong></td>
                                 <td class="num">
                                     <strong v-if="r.grams > 0">{{ grams(r.grams) }}</strong>
@@ -200,6 +249,7 @@ const destroyAroma = async (row: Row): Promise<void> => {
                                                     <td>{{ locations[b.location] ?? b.location }}</td>
                                                     <td class="num">
                                                         <strong v-if="b.grams > 0">{{ grams(b.grams) }}</strong>
+                                                        <span v-else-if="b.location === 'terminado'" class="muted">0 g</span>
                                                         <span v-else class="badge badge-amber">Sin gramos</span>
                                                     </td>
                                                     <td class="muted">{{ b.notes || '—' }}</td>
@@ -221,6 +271,10 @@ const destroyAroma = async (row: Row): Promise<void> => {
 </template>
 
 <style scoped>
+.pos-filters .order-input {
+    min-width: 96px;
+}
+
 .frag-row {
     cursor: pointer;
 }

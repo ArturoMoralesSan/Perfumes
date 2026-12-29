@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Aroma;
+use App\Models\AromaPrice;
 use App\Models\Branch;
 use App\Models\BranchStock;
 use App\Models\CashClosing;
@@ -87,7 +88,7 @@ class PosController extends Controller
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
             'seller_id' => ['nullable', 'integer', 'exists:users,id'],
             'customer_name' => ['nullable', 'string', 'max:255'],
-            'discount' => ['nullable', 'numeric', 'min:0'],
+            'discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'cash_received' => ['nullable', 'numeric', 'min:0'],
             'items' => ['required', 'array', 'min:1'],
@@ -102,6 +103,7 @@ class PosController extends Controller
             'payments.*.amount' => ['required', 'numeric', 'min:0.01'],
             'payments.*.reference' => ['nullable', 'string', 'max:255'],
         ], [
+            'discount_percent.*' => 'El descuento debe ser un porcentaje entre 0 y 100.',
             'items.required' => 'Agrega al menos un producto.',
             'payments.*.payment_method_id.distinct' => 'Cada forma de pago solo puede usarse una vez por venta.',
         ]);
@@ -136,12 +138,20 @@ class PosController extends Controller
         }
 
         try {
-            $sale = DB::transaction(function () use ($validated, $branchId, $sellerId, $user, $inventory, $fragrances) {
+            $bottleNotices = [];
+            $sale = DB::transaction(function () use ($validated, $branchId, $sellerId, $user, $inventory, $fragrances, &$bottleNotices) {
                 $products = Product::query()
                     ->whereIn('id', collect($validated['items'])->pluck('product_id'))
                     ->where('is_active', true)
                     ->get()
                     ->keyBy('id');
+
+                // Precios especiales por fragancia: [fragancia][producto] => precio.
+                $special = AromaPrice::query()
+                    ->whereIn('aroma_id', collect($validated['items'])->pluck('aroma_id')->filter())
+                    ->get()
+                    ->groupBy('aroma_id')
+                    ->map(fn ($rows) => $rows->pluck('price', 'product_id'));
 
                 $subtotal = 0.0;
                 $lines = [];
@@ -159,12 +169,13 @@ class PosController extends Controller
                         throw new RuntimeException('No tienes permiso para dar productos de obsequio.');
                     }
 
-                    if (! $isGift && (float) $product->price <= 0) {
-                        throw new RuntimeException("El producto \"{$product->name}\" no tiene precio asignado.");
-                    }
-
                     // Productos cerrados (cremas, atomizadores…) se venden tal cual: sin fragancia.
                     $aromaId = $product->is_refillable ? ($item['aroma_id'] ?? null) : null;
+                    $basePrice = (float) ($special->get($aromaId)?->get($product->id) ?? $product->price);
+
+                    if (! $isGift && $basePrice <= 0) {
+                        throw new RuntimeException("El producto \"{$product->name}\" no tiene precio asignado.");
+                    }
 
                     if ($product->is_refillable && $product->unit !== 'g' && (float) $product->fragrance_grams <= 0) {
                         throw new RuntimeException("Faltan los gramos de fragancia de \"{$product->name}\". Captúralos en Inventario › Productos / envases.");
@@ -175,7 +186,7 @@ class PosController extends Controller
                     }
 
                     // Obsequio: va en $0, pero descuenta inventario y fragancia como cualquier venta.
-                    $price = $isGift ? 0.0 : (float) $product->price;
+                    $price = $isGift ? 0.0 : $basePrice;
                     $qty = (int) $item['quantity'];
                     $lineTotal = round($price * $qty, 2);
                     $subtotal += $lineTotal;
@@ -183,7 +194,9 @@ class PosController extends Controller
                     $lines[] = [$product, $qty, $price, $lineTotal, $aromaId, $aromaId ? FragranceStockService::gramsFor($product, $qty) : 0.0, $isGift, $isGift ? ($item['gift_reason'] ?? null) : null];
                 }
 
-                $discount = $user->can('sales.discount') ? min((float) ($validated['discount'] ?? 0), $subtotal) : 0.0;
+                // Descuento en %: se guarda el importe. En centavos enteros, igual que en la pantalla de venta.
+                $percent = $user->can('sales.discount') ? (float) ($validated['discount_percent'] ?? 0) : 0.0;
+                $discount = intdiv((int) round($subtotal * 100) * (int) round($percent * 100) + 5000, 10000) / 100;
                 $total = round($subtotal - $discount, 2);
 
                 if ($total > 0 && ! $validated['payments']) {
@@ -282,7 +295,7 @@ class PosController extends Controller
 
                 // Gramos de fragancia: se descuentan de los frascos (sumando todas las líneas de cada fragancia).
                 foreach ($gramsByAroma as $aromaId => $grams) {
-                    $fragrances->consume($branchId, $aromaId, $grams, $sale, "Venta {$sale->folio}", $user->id);
+                    $bottleNotices[] = $fragrances->consume($branchId, $aromaId, $grams, $sale, "Venta {$sale->folio}", $user->id);
                 }
 
                 foreach ($validated['payments'] as $payment) {
@@ -301,7 +314,7 @@ class PosController extends Controller
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => "Venta {$sale->folio} registrada.",
+            'message' => implode(' ', ["Venta {$sale->folio} registrada.", ...array_filter($bottleNotices)]),
         ]);
 
         return redirect()->route('admin.sales.show', ['sale' => $sale->id, 'nueva' => 1]);
@@ -317,9 +330,15 @@ class PosController extends Controller
 
         return Aroma::query()
             ->where('is_active', true)
+            ->with('prices:id,aroma_id,product_id,price')
             ->orderBy('name')
             ->get(['id', 'code', 'name', 'gender'])
-            ->map(fn (Aroma $a) => [...$a->only(['id', 'code', 'name', 'gender']), 'grams' => round((float) ($grams[$a->id] ?? 0), 2)]);
+            ->map(fn (Aroma $a) => [
+                ...$a->only(['id', 'code', 'name', 'gender']),
+                'grams' => round((float) ($grams[$a->id] ?? 0), 2),
+                // Precios especiales: { producto: precio }.
+                'prices' => (object) $a->prices->pluck('price', 'product_id')->all(),
+            ]);
     }
 
     private function paymentMethods()

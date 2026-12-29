@@ -29,6 +29,8 @@ interface Aroma {
     gender: string;
     /** Gramos de esta fragancia en los frascos de la sucursal. */
     grams: number;
+    /** Precios especiales de esta fragancia: { id de producto: precio }. */
+    prices: Record<number, number>;
 }
 
 interface PaymentMethod {
@@ -126,13 +128,17 @@ const inCart = (id: number): number =>
 
 const gramsProduct = computed(() => props.products.find((p) => p.unit === 'g') ?? null);
 
-const unitPrice = (l: CartLine): number => (l.gift ? 0 : l.product.price);
+/** Precio del producto con esa fragancia: el especial si lo tiene; si no, el normal. */
+const priceOf = (p: Product, a: Aroma | null): number => a?.prices[p.id] ?? p.price;
+const hasSpecialPrice = (p: Product, a: Aroma | null): boolean => priceOf(p, a) !== p.price;
+
+const unitPrice = (l: CartLine): number => (l.gift ? 0 : priceOf(l.product, l.aroma));
 
 /** El siguiente producto que se agregue va de obsequio (se apaga solo al agregarlo, para no regalar de más). */
 const giftMode = ref(false);
 
 /** Va de obsequio si se activó el botón o si el producto no tiene precio (ej. muestras). */
-const goesAsGift = (p: Product): boolean => props.canGift && (giftMode.value || p.price <= 0);
+const goesAsGift = (p: Product, a: Aroma | null = null): boolean => props.canGift && (giftMode.value || priceOf(p, a) <= 0);
 
 /** Piezas que aún se pueden vender (Infinity si el producto no lleva inventario). */
 const available = (product: Product): number => (product.track_stock ? (product.stock ?? 0) - inCart(product.id) : Infinity);
@@ -180,7 +186,7 @@ const gramsShortage = (aroma: Aroma | null, needed: number, except: CartLine | n
 const addLine = (product: Product, aroma: Aroma | null, qty = 1, gift = false): boolean => {
     errorMsg.value = null;
 
-    if (!gift && product.price <= 0) {
+    if (!gift && priceOf(product, aroma) <= 0) {
         errorMsg.value = `"${product.name}" no tiene precio. Captúralo en Inventario › Productos.`;
 
         return false;
@@ -417,7 +423,7 @@ const confirmPicker = (): void => {
     }
 
     const qty = Math.max(1, Math.floor(Number(pickerQty.value) || 1));
-    const gift = goesAsGift(product);
+    const gift = goesAsGift(product, aroma);
     const grams = gift ? 0 : Math.floor(Number(extraGrams.value) || 0);
     const extra = grams > 0 && gramsProduct.value && !isGrams.value ? gramsFor(gramsProduct.value, grams) : 0;
 
@@ -466,11 +472,20 @@ const onSearchEnter = (): void => {
 
 /* ---------------- Totales ---------------- */
 
-const discount = ref(0);
+/** Descuento en % sobre el subtotal (0 a 100). */
+const discountPercent = ref<number | string | null>(null);
 const subtotal = computed(() =>
     round(cart.value.reduce((s, l) => s + unitPrice(l) * l.quantity, 0)),
 );
-const total = computed(() => round(Math.max(subtotal.value - (props.canDiscount ? Number(discount.value) || 0 : 0), 0)));
+const percent = computed(() => (props.canDiscount ? round(Math.min(Math.max(Number(discountPercent.value) || 0, 0), 100)) : 0));
+/** Importe del descuento, en centavos enteros igual que en el servidor. */
+const discountAmount = computed(() => Math.floor((Math.round(subtotal.value * 100) * Math.round(percent.value * 100) + 5000) / 10000) / 100);
+const total = computed(() => round(Math.max(subtotal.value - discountAmount.value, 0)));
+
+/** Al salir del campo se deja el porcentaje que realmente se aplica. */
+const fixPercent = (): void => {
+    discountPercent.value = percent.value || null;
+};
 const units = computed(() => cart.value.reduce((s, l) => s + l.quantity, 0));
 
 function round(n: number): number {
@@ -602,7 +617,7 @@ const submit = (): void => {
         branch_id: props.branch?.id,
         seller_id: sellerId.value,
         customer_name: customerName.value || null,
-        discount: props.canDiscount ? Number(discount.value) || 0 : 0,
+        discount_percent: percent.value,
         notes: notes.value || null,
         cash_received: cashAmount.value > 0 ? Number(cashReceived.value || cashAmount.value) : null,
         items: cart.value.map((l) => ({ product_id: l.product.id, aroma_id: l.aroma?.id ?? null, quantity: l.quantity, is_gift: l.gift, gift_reason: l.gift ? l.giftReason.trim() || null : null })),
@@ -629,7 +644,7 @@ const clearSale = (): void => {
     cart.value = [];
     giftMode.value = false;
     payments.value = [];
-    discount.value = 0;
+    discountPercent.value = null;
     cashReceived.value = null;
     customerName.value = '';
     notes.value = '';
@@ -749,9 +764,9 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                                 {{ line.aroma?.code }} · {{ line.aroma?.name }}
                             </button>
                             <span v-else class="pos-aroma empty">Producto cerrado</span>
-                            <span class="muted">{{ money(unitPrice(line)) }} c/u<template v-if="line.aroma && gramsFor(line.product, line.quantity) > 0"> · {{ fmtGrams(gramsFor(line.product, line.quantity)) }} de fragancia</template></span>
+                            <span class="muted">{{ money(unitPrice(line)) }} c/u{{ !line.gift && hasSpecialPrice(line.product, line.aroma) ? ' (precio especial)' : '' }}<template v-if="line.aroma && gramsFor(line.product, line.quantity) > 0"> · {{ fmtGrams(gramsFor(line.product, line.quantity)) }} de fragancia</template></span>
                             <button
-                                v-if="canGift && (!line.gift || line.product.price > 0)"
+                                v-if="canGift && (!line.gift || priceOf(line.product, line.aroma) > 0)"
                                 type="button"
                                 class="pos-gift"
                                 :class="{ active: line.gift }"
@@ -802,8 +817,11 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                 <div class="pos-totals">
                     <div><span>Subtotal</span><span>{{ money(subtotal) }}</span></div>
                     <div v-if="canDiscount" class="pos-discount">
-                        <span>Descuento $</span>
-                        <input v-model.number="discount" type="number" min="0" step="0.01" class="qty-input" />
+                        <span>Descuento %</span>
+                        <span>
+                            <span v-if="discountAmount > 0" style="margin-right: 8px">-{{ money(discountAmount) }}</span>
+                            <input v-model.number="discountPercent" type="number" min="0" max="100" step="any" placeholder="0" aria-label="Descuento en porcentaje" class="qty-input" @blur="fixPercent" />
+                        </span>
                     </div>
                     <div class="pos-total"><span>Total</span><span>{{ money(total) }}</span></div>
                 </div>
@@ -903,7 +921,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
             <div class="aroma-modal">
                 <div class="aroma-head">
                     <div>
-                        <p class="admin-page-eyebrow" style="margin: 0">{{ picker.line ? 'Cambiar fragancia' : goesAsGift(picker.product) ? 'Obsequio · fragancia para' : 'Fragancia para' }}</p>
+                        <p class="admin-page-eyebrow" style="margin: 0">{{ picker.line ? 'Cambiar fragancia' : goesAsGift(picker.product, pickedAroma) ? 'Obsequio · fragancia para' : 'Fragancia para' }}</p>
                         <strong>{{ picker.product.name }}</strong>
                     </div>
                     <button type="button" class="pos-clear" @click="cancelPicker">Cerrar</button>
@@ -938,6 +956,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                     >
                         <span class="aroma-code">{{ a.code }}</span>
                         {{ a.name }}
+                        <span v-if="hasSpecialPrice(picker.product, a) && !goesAsGift(picker.product, a)" class="badge badge-amber">{{ money(priceOf(picker.product, a)) }}{{ isGrams ? '/g' : '' }}</span>
                         <span class="muted" style="margin-left: auto">{{ genderLabel[a.gender] }}</span>
                         <span class="aroma-grams" :class="{ out: !canUse(a) }">
                             {{ gramsLeft(a, picker.line) > 0 ? fmtGrams(gramsLeft(a, picker.line)) : 'Sin stock' }}
@@ -951,8 +970,8 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                         <span>{{ isGrams ? 'Gramos' : 'Piezas' }}</span>
                         <input v-model.number="pickerQty" type="number" min="1" class="admin-form-input" @keydown.enter.prevent="confirmPicker" />
                     </label>
-                    <label v-if="!isGrams && gramsProduct && !goesAsGift(picker.product)" class="pos-field">
-                        <span>Gramos extras ({{ money(gramsProduct.price) }}/g)</span>
+                    <label v-if="!isGrams && gramsProduct && !goesAsGift(picker.product, pickedAroma)" class="pos-field">
+                        <span>Gramos extras ({{ money(priceOf(gramsProduct, pickedAroma)) }}/g)</span>
                         <input v-model.number="extraGrams" type="number" min="0" class="admin-form-input" placeholder="0" @keydown.enter.prevent="confirmPicker" />
                     </label>
                 </div>

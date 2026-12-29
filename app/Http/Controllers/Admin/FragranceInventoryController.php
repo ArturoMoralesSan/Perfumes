@@ -5,10 +5,14 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Aroma;
 use App\Models\FragranceBottle;
+use App\Models\FragranceLocationOrder;
 use App\Models\FragranceMovement;
 use App\Models\Sale;
 use App\Support\BranchAccess;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -42,7 +46,8 @@ class FragranceInventoryController extends Controller
             ->orderByRaw('CAST(SUBSTRING(code, IF(code LIKE "MF%", 3, 2)) AS UNSIGNED)')
             ->get(['id', 'code', 'name', 'gender', 'is_active'])
             ->map(function (Aroma $a) use ($bottles) {
-                $list = ($bottles[$a->id] ?? collect())->values();
+                $list = ($bottles[$a->id] ?? collect())->sortBy(fn ($b) => $b->location === 'terminado')->values();
+                $current = $list->where('location', '!=', 'terminado');
 
                 return [
                     'id' => $a->id,
@@ -52,10 +57,10 @@ class FragranceInventoryController extends Controller
                     'is_active' => $a->is_active,
                     'bottles' => $list,
                     'by_location' => collect(FragranceBottle::LOCATIONS)->map(fn ($label, $key) => $list->where('location', $key)->count()),
-                    'count' => $list->count(),
+                    'count' => $current->count(),
                     'grams' => round($list->sum('grams'), 2),
                     // Frascos sin gramos capturados: no dejan rellenar.
-                    'pending' => $list->where('grams', '<=', 0)->count(),
+                    'pending' => $current->where('grams', '<=', 0)->count(),
                 ];
             })
             ->filter(fn ($r) => match ($show) {
@@ -70,6 +75,7 @@ class FragranceInventoryController extends Controller
         return Inertia::render('admin/pos/fragrances/Index', [
             'rows' => $rows,
             'locations' => FragranceBottle::LOCATIONS,
+            'locationOrder' => FragranceLocationOrder::ordered(),
             'genders' => Aroma::GENDERS,
             'branches' => $branches,
             'canAllBranches' => BranchAccess::all($user),
@@ -79,7 +85,7 @@ class FragranceInventoryController extends Controller
                 'bottles' => $rows->sum('count'),
                 'grams' => round($rows->sum('grams'), 2),
                 'pending' => $rows->sum('pending'),
-                'empty' => $rows->where('count', '>', 0)->where('grams', '<=', 0)->count(),
+                'empty' => $rows->filter(fn ($r) => $r['bottles']->isNotEmpty() && $r['grams'] <= 0)->count(),
             ],
             'canEdit' => $user->can('inventory.entry'),
             'canMovements' => $user->can('inventory.movements'),
@@ -87,6 +93,29 @@ class FragranceInventoryController extends Controller
             'canEditAroma' => $user->can('fragancias.edit'),
             'canDeleteAroma' => $user->can('fragancias.delete'),
         ]);
+    }
+
+    /** Guarda el orden de uso de los lugares (sin "En uso", que siempre es el 1). */
+    public function updateOrder(Request $request): RedirectResponse
+    {
+        $sortable = FragranceLocationOrder::sortable();
+
+        $data = $request->validate([
+            'order' => ['required', 'array', 'size:'.count($sortable)],
+            'order.*' => ['required', 'string', 'distinct', Rule::in($sortable)],
+        ], [
+            'order.*' => 'Cada lugar debe tener un número distinto.',
+        ]);
+
+        DB::transaction(function () use ($data) {
+            foreach (array_values($data['order']) as $i => $location) {
+                FragranceLocationOrder::updateOrCreate(['location' => $location], ['position' => $i + 2]);
+            }
+        });
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Orden de uso guardado.']);
+
+        return back();
     }
 
     public function movements(Request $request): Response

@@ -127,6 +127,32 @@ class InventoryService
         return $this->record($branchId, $productId, $to === 'vitrina' ? 'a_vitrina' : 'a_cajon', 0, $stock->stock, $stock->stock, $change, null, $notes, null);
     }
 
+    /**
+     * Quita piezas capturadas de más, del lugar indicado. Queda en el historial como ajuste.
+     */
+    public function remove(int $branchId, int $productId, int $quantity, string $from, ?string $notes = null): ?InventoryMovement
+    {
+        if ($quantity <= 0 || ! $this->tracksStock($productId)) {
+            return null;
+        }
+
+        $stock = $this->lockedStock($branchId, $productId);
+        $showcase = $stock->showcase;
+        $drawer = $stock->stock - $showcase;
+        $available = max($from === 'vitrina' ? $showcase : $drawer, 0);
+
+        if ($quantity > $available) {
+            $product = Product::withTrashed()->find($productId);
+            $place = $from === 'vitrina' ? 'la vitrina' : 'el cajón';
+
+            throw new RuntimeException("No se pueden quitar {$quantity} piezas de \"{$product?->name}\": en {$place} hay {$available}.");
+        }
+
+        return $from === 'vitrina'
+            ? $this->setTo($branchId, $productId, $showcase - $quantity, $drawer, $notes)
+            : $this->setTo($branchId, $productId, $showcase, $drawer - $quantity, $notes);
+    }
+
     public function tracksStock(int $productId): bool
     {
         return (bool) Product::withTrashed()->whereKey($productId)->value('track_stock');

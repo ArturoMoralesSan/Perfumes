@@ -594,4 +594,67 @@ class PosWorkflowTest extends TestCase
 
         $this->assertSame([], $offenders);
     }
+
+    public function test_quitar_existencias_capturadas_de_mas(): void
+    {
+        $matriz = Branch::where('slug', 'matriz')->first();
+        $admin = User::factory()->create(['username' => 'u'.uniqid(), 'branch_id' => null, 'is_active' => true]);
+        $admin->assignRole('SuperAdmin');
+        $product = Product::where('name', 'C. 70ML')->first();
+        $stock = fn () => \App\Models\BranchStock::where('branch_id', $matriz->id)->where('product_id', $product->id)->first();
+        $post = fn (string $location, int $entran, int $quitan) => $this->actingAs($admin)->post('/admin/inventory/entry', [
+            'branch_id' => $matriz->id, 'type' => 'entrada', 'location' => $location,
+            'items' => [['product_id' => $product->id, 'quantity' => $entran, 'remove' => $quitan]],
+        ]);
+
+        $antes = [(int) $stock()?->showcase, (int) $stock()?->drawer];
+        $post('cajon', 10, 0)->assertSessionHasNoErrors();
+        $post('vitrina', 5, 0)->assertSessionHasNoErrors();
+
+        // Se quita del lugar indicado, sin tocar el otro, y sin exigir motivo.
+        $post('cajon', 0, 4)->assertSessionHasNoErrors();
+        $this->assertSame([$antes[0] + 5, $antes[1] + 6], [$stock()->showcase, $stock()->drawer]);
+        $post('vitrina', 1, 3)->assertSessionHasNoErrors();
+        $this->assertSame([$antes[0] + 3, $antes[1] + 6], [$stock()->showcase, $stock()->drawer]);
+        $this->assertDatabaseHas('inventory_movements', ['product_id' => $product->id, 'type' => 'ajuste', 'quantity' => -4]);
+
+        // No deja quitar más de lo que hay en ese lugar.
+        $post('vitrina', 0, $antes[0] + 4)->assertSessionHasErrors('items');
+        $this->assertSame([$antes[0] + 3, $antes[1] + 6], [$stock()->showcase, $stock()->drawer]);
+    }
+
+    public function test_descuento_en_porcentaje(): void
+    {
+        $this->entry($this->matriz, 10);
+        $this->vendedor->givePermissionTo('sales.discount');
+        $sell = fn (User $user, float $percent, float $pay) => $this->actingAs($user)->post('/admin/pos', [
+            'branch_id' => $this->matriz->id,
+            'items' => [['product_id' => $this->carlos->id, 'aroma_id' => Aroma::where('code', 'M1092')->value('id'), 'quantity' => 1]],
+            'discount_percent' => $percent,
+            'payments' => $pay > 0 ? [['payment_method_id' => $this->method('cash'), 'amount' => $pay]] : [],
+        ]);
+
+        // 10% de $350 = $35 (no $10).
+        $sell($this->vendedor, 10, 315)->assertSessionHasNoErrors();
+        $sale = Sale::latest('id')->first();
+        $this->assertEquals([350, 35, 315], [$sale->subtotal, $sale->discount, $sale->total]);
+
+        // Medio centavo: 10% de $350.05 = $35.005 -> $35.01.
+        $this->carlos->update(['price' => 350.05]);
+        $sell($this->vendedor, 10, 315.04)->assertSessionHasNoErrors();
+        $this->assertEquals(35.01, Sale::latest('id')->first()->discount);
+
+        $sell($this->vendedor, 100, 0)->assertSessionHasNoErrors();
+        $this->assertEquals(0, Sale::latest('id')->first()->total);
+
+        $sell($this->vendedor, 101, 1)->assertSessionHasErrors('discount_percent');
+        $sell($this->vendedor, -1, 1)->assertSessionHasErrors('discount_percent');
+
+        // Sin permiso el descuento no se aplica: pagar de menos se rechaza.
+        $sinPermiso = $this->user('vendedor', $this->matriz->id);
+        if (! $sinPermiso->can('sales.discount')) {
+            $sell($sinPermiso, 10, 315.04)->assertSessionHasErrors('sale');
+        }
+        $this->assertSame(3, Sale::count());
+    }
 }

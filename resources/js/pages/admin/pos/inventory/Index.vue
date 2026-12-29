@@ -33,7 +33,7 @@ const search = () => applyFilters(admin.inventory.index().url, f);
 const actions = props.canEntry
     ? [
           { label: 'Historial', href: admin.inventory.movements().url, icon: History, variant: 'secondary' as const },
-          { label: 'Entrada / ajuste', href: admin.inventory.entry().url, icon: PackagePlus },
+          { label: 'Agregar / quitar', href: admin.inventory.entry().url, icon: PackagePlus },
       ]
     : [];
 </script>
