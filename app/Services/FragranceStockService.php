@@ -45,8 +45,8 @@ class FragranceStockService
 
     /**
      * Descuenta gramos de los frascos de la fragancia.
-     * Se vacían primero los frascos con menos gramos (los que ya están abiertos);
-     * si uno no alcanza, se completa con el siguiente.
+     * Primero los frascos "En uso" y luego los demás; en cada grupo, el de menos gramos primero.
+     * Si uno no alcanza, se completa con el siguiente.
      * Con 0 g (producto sin gramos capturados) no descuenta, pero la fragancia debe tener stock.
      */
     public function consume(int $branchId, int $aromaId, float $grams, ?Model $reference = null, ?string $notes = null, ?int $userId = null): void
@@ -58,6 +58,7 @@ class FragranceStockService
             ->where('branch_id', $branchId)
             ->where('aroma_id', $aromaId)
             ->where('grams', '>', 0)
+            ->orderByRaw('CASE WHEN location = ? THEN 0 ELSE 1 END', ['en_uso'])
             ->orderBy('grams')
             ->orderBy('id')
             ->lockForUpdate()

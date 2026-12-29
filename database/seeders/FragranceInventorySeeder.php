@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Inventario de fragancias tomado de "EXCEL ADRIAN NUEVO.xlsx" (Hoja4).
- * Cada número es un frasco, en el lugar de su columna: Centro, Pizeta al súper, Al súper, Viejos, Nuevos.
+ * Cada número es un frasco, en el lugar de su columna: Centro, Pizeta Walmart (antes "Pizeta al súper"), Al súper, Viejos, Nuevos.
  * El Excel no trae los gramos: los frascos se crean con 0 g y se capturan en Inventario de fragancias.
  * Las fragancias que no existían se dan de alta con su clave y nombre (sin la marca).
  *

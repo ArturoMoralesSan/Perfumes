@@ -15,11 +15,11 @@
     <meta charset="utf-8">
     <title>Ticket {{ $sale->folio }}</title>
     <style>
-        /* Impresora térmica de 80 mm: el área imprimible real es de ~72 mm */
+        /* Impresora térmica de 80 mm: se usa un ancho de 62 mm porque la impresora corta la orilla derecha */
         @page { size: 80mm auto; margin: 0; }
         * { box-sizing: border-box; }
         html, body { background: #fff; }
-        body { width: 72mm; margin: 0 auto; padding: 4mm 1mm 12mm; font: 12.5px/1.4 Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        body { width: 62mm; margin: 0 auto; padding: 4mm 1mm 12mm; font: 12.5px/1.4 Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         .logo { text-align: center; margin-bottom: 4mm; }
         .logo img { width: 42mm; height: auto; filter: grayscale(1) brightness(.6) contrast(6); /* negro sólido + letras blancas en térmica */ }
         .head div { margin: 0; }
@@ -29,11 +29,11 @@
         .items { margin-top: 5mm; }
         .items th { text-align: left; font-weight: bold; padding-bottom: 2px; }
         .items .cant { width: 10mm; }
-        .items .val { width: 18mm; text-align: right; }
+        .items .val { width: 18mm; text-align: right; white-space: nowrap; }
         .items .aroma { font-size: 11px; }
         .totals { margin-top: 2mm; }
         .totals td:first-child { text-align: right; padding-right: 4mm; }
-        .totals td:last-child { width: 18mm; text-align: right; }
+        .totals td:last-child { width: 18mm; text-align: right; white-space: nowrap; }
         .totals .tot td { font-weight: bold; }
         .totals .ref td { font-size: 10.5px; }
         .thanks { margin-top: 5mm; text-align: center; }

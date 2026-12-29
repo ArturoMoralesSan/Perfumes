@@ -13,8 +13,9 @@ class FragranceBottle extends Model
 {
     /** Lugares donde se guardan los frascos (columnas del conteo). */
     public const LOCATIONS = [
+        'en_uso' => 'En uso',
         'centro' => 'Centro',
-        'pizeta_super' => 'Pizeta al súper',
+        'pizeta_super' => 'Pizeta Walmart',
         'super' => 'Al súper',
         'viejos' => 'Viejos',
         'nuevos' => 'Nuevos',

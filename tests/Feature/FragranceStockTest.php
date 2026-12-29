@@ -121,6 +121,21 @@ class FragranceStockTest extends TestCase
         $this->assertEquals(18, $lleno->fresh()->grams);
     }
 
+    public function test_descuenta_primero_del_frasco_en_uso_y_luego_de_los_demas(): void
+    {
+        $otro = $this->bottle(8, 'centro');
+        $lleno = $this->bottle(50, 'nuevos');
+        $enUso = $this->bottle(30, 'en_uso');
+
+        // Alcanza con el que está en uso, aunque otro tenga menos gramos.
+        $this->sell($this->relleno, 1, 135)->assertSessionHasNoErrors();
+        $this->assertEquals([10, 8, 50], [$enUso->fresh()->grams, $otro->fresh()->grams, $lleno->fresh()->grams]);
+
+        // Ya no alcanza: se termina el que está en uso y se completa con los demás.
+        $this->sell($this->relleno, 1, 135)->assertSessionHasNoErrors();
+        $this->assertEquals([0, 0, 48], [$enUso->fresh()->grams, $otro->fresh()->grams, $lleno->fresh()->grams]);
+    }
+
     public function test_gramos_extras_descuentan_la_cantidad_vendida(): void
     {
         $this->bottle(30);
@@ -202,7 +217,7 @@ class FragranceStockTest extends TestCase
         $codes = collect(json_decode(file_get_contents(database_path('seeders/data/inventario-fragancias.json')), true))->pluck(0);
         $this->assertSame(221, Aroma::whereIn('code', $codes)->count()); // todas las claves del Excel existen
         $this->assertSame('POISON', Aroma::where('code', 'F16')->value('name'));
-        // AMARIGE: 1 en Centro y 1 en Pizeta al súper.
+        // AMARIGE: 1 en Centro y 1 en Pizeta Walmart.
         $amarige = Aroma::where('code', 'F142')->value('id');
         $this->assertSame(['centro', 'pizeta_super'], FragranceBottle::where('aroma_id', $amarige)->orderBy('location')->pluck('location')->all());
 
@@ -257,14 +272,16 @@ class FragranceStockTest extends TestCase
             'code' => 'M9998', 'name' => 'prueba', 'gender' => 'M', 'is_active' => true,
             'branch_id' => $this->matriz->id,
             'bottles' => [
-                ['id' => $bottles[0]->id, 'location' => 'super', 'grams' => 25],
+                ['id' => $bottles[0]->id, 'location' => 'en_uso', 'grams' => 25],
                 ['id' => $bottles[1]->id, 'location' => 'nuevos', 'grams' => 12.5, 'remove' => true],
                 ['location' => 'viejos', 'grams' => 8],
             ],
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $this->assertEquals(25, $bottles[0]->fresh()->grams);
-        $this->assertSame('super', $bottles[0]->fresh()->location);
+        $this->assertSame('en_uso', $bottles[0]->fresh()->location);
+        $this->actingAs($this->super)->get('/admin/inventario-fragancias?search=M9998')
+            ->assertInertia(fn (Assert $page) => $page->where('locations.en_uso', 'En uso')->where('rows.0.by_location.en_uso', 1));
         $this->assertNull($bottles[1]->fresh());
         $this->assertEquals(33, FragranceBottle::where('aroma_id', $aroma->id)->sum('grams'));
         $this->assertSame(1, FragranceMovement::where('aroma_id', $aroma->id)->where('type', 'baja')->count());
