@@ -181,46 +181,22 @@ class PosWorkflowTest extends TestCase
         $this->assertFalse(InventoryMovement::where('product_id', $relleno->id)->exists());
     }
 
-    public function test_vitrina_y_cajon(): void
+    public function test_conteo_fisico_deja_la_existencia_contada(): void
     {
-        // Entrada al cajón, surtir vitrina, vender (sale de vitrina) y conteo físico.
         $this->entry($this->matriz, 10);
-        $row = fn () => BranchStock::where('branch_id', $this->matriz->id)->where('product_id', $this->carlos->id)->first();
-        $this->assertSame([10, 0], [$row()->stock, $row()->showcase]);
-
-        $this->actingAs($this->super)->post('/admin/inventory/entry', [
-            'branch_id' => $this->matriz->id, 'type' => 'a_vitrina',
-            'items' => [['product_id' => $this->carlos->id, 'quantity' => 4]],
-        ])->assertSessionHasNoErrors();
-        $this->assertSame([10, 4], [$row()->stock, $row()->showcase]);
-
-        // No se pueden pasar más de las que hay en el cajón
-        $this->actingAs($this->super)->post('/admin/inventory/entry', [
-            'branch_id' => $this->matriz->id, 'type' => 'a_vitrina',
-            'items' => [['product_id' => $this->carlos->id, 'quantity' => 7]],
-        ])->assertSessionHasErrors('items');
-
-        // La venta toma de la vitrina primero
-        $this->sell($this->vendedor, 5, [['payment_method_id' => $this->method('cash'), 'amount' => 1750]])->assertSessionHasNoErrors();
-        $this->assertSame([5, 0], [$row()->stock, $row()->showcase]);
-
-        // Entrada directa a vitrina
-        $this->actingAs($this->super)->post('/admin/inventory/entry', [
-            'branch_id' => $this->matriz->id, 'type' => 'entrada', 'location' => 'vitrina',
-            'items' => [['product_id' => $this->carlos->id, 'quantity' => 2]],
-        ])->assertSessionHasNoErrors();
-        $this->assertSame([7, 2], [$row()->stock, $row()->showcase]);
-
-        // Conteo físico: vitrina 3, cajón 6 → total 9
-        $this->actingAs($this->super)->post('/admin/inventory/entry', [
+        $stock = fn () => BranchStock::where('branch_id', $this->matriz->id)->where('product_id', $this->carlos->id)->value('stock');
+        $count = fn (array $item) => $this->actingAs($this->super)->post('/admin/inventory/entry', [
             'branch_id' => $this->matriz->id, 'type' => 'ajuste', 'notes' => 'Conteo semanal',
-            'items' => [['product_id' => $this->carlos->id, 'showcase' => 3, 'drawer' => 6]],
-        ])->assertSessionHasNoErrors();
-        $this->assertSame([9, 3], [$row()->stock, $row()->showcase]);
+            'items' => [['product_id' => $this->carlos->id, ...$item]],
+        ]);
 
-        $ajuste = InventoryMovement::where('type', 'ajuste')->latest('id')->first();
-        $this->assertSame(2, $ajuste->quantity);
-        $this->assertSame(1, $ajuste->showcase_change);
+        $count(['count' => 7])->assertSessionHasNoErrors();
+        $this->assertSame(7, $stock());
+        $this->assertSame(-3, InventoryMovement::where('type', 'ajuste')->latest('id')->first()->quantity);
+
+        // Sin conteo no se toca la existencia.
+        $count([])->assertSessionHasErrors('items.0.count');
+        $this->assertSame(7, $stock());
     }
 
     public function test_venta_con_aroma_y_gramos_extras(): void
@@ -602,25 +578,23 @@ class PosWorkflowTest extends TestCase
         $admin->assignRole('SuperAdmin');
         $product = Product::where('name', 'C. 70ML')->first();
         $stock = fn () => \App\Models\BranchStock::where('branch_id', $matriz->id)->where('product_id', $product->id)->first();
-        $post = fn (string $location, int $entran, int $quitan) => $this->actingAs($admin)->post('/admin/inventory/entry', [
-            'branch_id' => $matriz->id, 'type' => 'entrada', 'location' => $location,
+        $post = fn (int $entran, int $quitan) => $this->actingAs($admin)->post('/admin/inventory/entry', [
+            'branch_id' => $matriz->id, 'type' => 'entrada',
             'items' => [['product_id' => $product->id, 'quantity' => $entran, 'remove' => $quitan]],
         ]);
 
-        $antes = [(int) $stock()?->showcase, (int) $stock()?->drawer];
-        $post('cajon', 10, 0)->assertSessionHasNoErrors();
-        $post('vitrina', 5, 0)->assertSessionHasNoErrors();
+        $antes = (int) $stock()?->stock;
+        $post(10, 0)->assertSessionHasNoErrors();
 
-        // Se quita del lugar indicado, sin tocar el otro, y sin exigir motivo.
-        $post('cajon', 0, 4)->assertSessionHasNoErrors();
-        $this->assertSame([$antes[0] + 5, $antes[1] + 6], [$stock()->showcase, $stock()->drawer]);
-        $post('vitrina', 1, 3)->assertSessionHasNoErrors();
-        $this->assertSame([$antes[0] + 3, $antes[1] + 6], [$stock()->showcase, $stock()->drawer]);
+        // Se quitan sin exigir motivo, también en la misma captura que una entrada.
+        $post(0, 4)->assertSessionHasNoErrors();
+        $post(1, 3)->assertSessionHasNoErrors();
+        $this->assertSame($antes + 4, $stock()->stock);
         $this->assertDatabaseHas('inventory_movements', ['product_id' => $product->id, 'type' => 'ajuste', 'quantity' => -4]);
 
-        // No deja quitar más de lo que hay en ese lugar.
-        $post('vitrina', 0, $antes[0] + 4)->assertSessionHasErrors('items');
-        $this->assertSame([$antes[0] + 3, $antes[1] + 6], [$stock()->showcase, $stock()->drawer]);
+        // No deja quitar más de lo que hay.
+        $post(0, $antes + 5)->assertSessionHasErrors('items');
+        $this->assertSame($antes + 4, $stock()->stock);
     }
 
     public function test_descuento_en_porcentaje(): void

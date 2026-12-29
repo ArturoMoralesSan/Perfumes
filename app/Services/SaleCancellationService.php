@@ -44,7 +44,6 @@ class SaleCancellationService
                         $sale,
                         "Cancelación de venta {$sale->folio}",
                         $reviewerId,
-                        location: 'vitrina', // la pieza regresa a la vitrina
                     );
                 }
 

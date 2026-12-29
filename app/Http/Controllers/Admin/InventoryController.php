@@ -37,7 +37,7 @@ class InventoryController extends Controller
 
         $stocks = BranchStock::query()
             ->whereIn('branch_id', $visibleBranches->pluck('id'))
-            ->get(['branch_id', 'product_id', 'stock', 'showcase'])
+            ->get(['branch_id', 'product_id', 'stock'])
             ->groupBy('product_id');
 
         $rows = Product::query()
@@ -54,7 +54,6 @@ class InventoryController extends Controller
                 $byBranch = $visibleBranches->mapWithKeys(fn ($b) => [
                     $b->id => (int) $productStocks->firstWhere('branch_id', $b->id)?->stock,
                 ]);
-                $showcase = (int) $productStocks->whereIn('branch_id', $visibleBranches->pluck('id'))->sum('showcase');
 
                 $low = $byBranch->contains(fn ($s) => $s <= $p->min_stock);
 
@@ -69,8 +68,6 @@ class InventoryController extends Controller
                     'is_active' => $p->is_active,
                     'stocks' => $byBranch,
                     'total' => $byBranch->sum(),
-                    'showcase' => $showcase,
-                    'drawer' => max($byBranch->sum() - $showcase, 0),
                     'low' => $low,
                     'value' => round($byBranch->sum() * (float) $p->price, 2),
                 ];
@@ -166,8 +163,6 @@ class InventoryController extends Controller
                 ->map(fn ($p) => [
                     ...$p->toArray(),
                     'stock' => (int) $stocks->get($p->id)?->stock,
-                    'showcase' => (int) $stocks->get($p->id)?->showcase,
-                    'drawer' => (int) $stocks->get($p->id)?->drawer,
                 ]),
         ]);
     }
@@ -178,15 +173,13 @@ class InventoryController extends Controller
 
         $validated = $request->validate([
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
-            'type' => ['required', Rule::in(['entrada', 'ajuste', 'merma', 'a_vitrina', 'a_cajon'])],
-            'location' => ['nullable', Rule::in(array_keys(InventoryMovement::LOCATIONS))],
+            'type' => ['required', Rule::in(['entrada', 'ajuste', 'merma'])],
             'notes' => [Rule::requiredIf(fn () => in_array($request->input('type'), ['ajuste', 'merma'], true)), 'nullable', 'string', 'max:1000'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'distinct', Rule::exists('products', 'id')->where('track_stock', true)],
             'items.*.quantity' => [Rule::requiredIf(fn () => $request->input('type') !== 'ajuste'), 'nullable', 'integer', 'min:0', 'max:1000000'],
             'items.*.remove' => ['nullable', 'integer', 'min:0', 'max:1000000'],
-            'items.*.showcase' => [Rule::requiredIf(fn () => $request->input('type') === 'ajuste'), 'nullable', 'integer', 'min:0', 'max:1000000'],
-            'items.*.drawer' => [Rule::requiredIf(fn () => $request->input('type') === 'ajuste'), 'nullable', 'integer', 'min:0', 'max:1000000'],
+            'items.*.count' => [Rule::requiredIf(fn () => $request->input('type') === 'ajuste'), 'nullable', 'integer', 'min:0', 'max:1000000'],
         ], [
             'notes.required' => 'Indica el motivo del ajuste o la merma.',
             'items.required' => 'Captura la cantidad de al menos un producto.',
@@ -211,18 +204,16 @@ class InventoryController extends Controller
                     $notes = $validated['notes'] ?? null;
 
                     $movement = match ($validated['type']) {
-                        'entrada' => $qty === 0 ? null : $inventory->move($branchId, $item['product_id'], $qty, 'entrada', null, $notes, location: $validated['location'] ?? 'cajon'),
+                        'entrada' => $qty === 0 ? null : $inventory->move($branchId, $item['product_id'], $qty, 'entrada', null, $notes),
                         'merma' => $inventory->move($branchId, $item['product_id'], -$qty, 'merma', null, $notes),
-                        'ajuste' => $inventory->setTo($branchId, $item['product_id'], (int) $item['showcase'], (int) $item['drawer'], $notes),
-                        'a_vitrina' => $inventory->relocate($branchId, $item['product_id'], $qty, 'vitrina', $notes),
-                        'a_cajon' => $inventory->relocate($branchId, $item['product_id'], $qty, 'cajon', $notes),
+                        'ajuste' => $inventory->setTo($branchId, $item['product_id'], (int) $item['count'], $notes),
                     };
 
                     $count += $movement ? 1 : 0;
 
                     // En la misma captura se pueden quitar piezas (corrección).
                     if ($validated['type'] === 'entrada' && ($item['remove'] ?? 0) > 0) {
-                        $removed = $inventory->remove($branchId, $item['product_id'], (int) $item['remove'], $validated['location'] ?? 'cajon', $notes ?: 'Corrección: se quitaron piezas capturadas de más');
+                        $removed = $inventory->remove($branchId, $item['product_id'], (int) $item['remove'], $notes ?: 'Corrección: se quitaron piezas capturadas de más');
                         $count += $removed ? 1 : 0;
                     }
                 }

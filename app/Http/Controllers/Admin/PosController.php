@@ -57,7 +57,6 @@ class PosController extends Controller
                 'track_stock' => (bool) $p->track_stock,
                 // Rellenos y gramos no llevan inventario: null = sin límite.
                 'stock' => $p->track_stock ? (int) $stocks->get($p->id)?->stock : null,
-                'showcase' => $p->track_stock ? (int) $stocks->get($p->id)?->showcase : null,
             ]);
 
         $closedToday = $branchId && CashClosing::query()

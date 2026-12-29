@@ -16,7 +16,6 @@ interface Product {
     /** Lleva inventario (envases). Rellenos y gramos no: stock = null. */
     track_stock: boolean;
     stock: number | null;
-    showcase: number | null;
     is_refillable: boolean;
     /** Gramos de fragancia por pieza (0 = no descuenta). Los productos en gramos usan la cantidad. */
     fragrance_grams: number;
@@ -733,7 +732,7 @@ onMounted(() => nextTick(() => searchInput.value?.focus()));
                         <span class="pos-card-name">{{ p.name }}</span>
                         <span class="pos-card-price">{{ goesAsGift(p) ? 'Obsequio $0' : p.price > 0 ? money(p.price) : 'Sin precio' }}{{ p.unit === 'g' && !goesAsGift(p) ? ' /g' : '' }}</span>
                         <span v-if="p.track_stock" class="pos-card-stock" :class="{ low: available(p) <= 0 }">
-                            Exist.: {{ available(p) }} {{ p.unit }}<template v-if="p.showcase !== null"> · vitrina {{ p.showcase }}</template>
+                            Exist.: {{ available(p) }} {{ p.unit }}
                         </span>
                         <span v-else class="pos-card-stock">Sin inventario</span>
                         <span v-if="missingGrams(p)" class="pos-card-stock low">Faltan gramos de fragancia</span>

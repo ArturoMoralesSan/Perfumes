@@ -128,7 +128,7 @@ const submit = () => {
                         <div class="admin-form-status-icon"><span></span></div>
                         <div>
                             <p class="admin-form-status-title">Lleva inventario</p>
-                            <p class="admin-form-status-description">Envases y productos físicos que se cuentan en vitrina y cajón. Desactívalo para lo que no se almacena por pieza, como los rellenos (líquido en la botella del cliente) y los gramos.</p>
+                            <p class="admin-form-status-description">Envases y productos físicos que se cuentan por pieza. Desactívalo para lo que no se almacena por pieza, como los rellenos (líquido en la botella del cliente) y los gramos.</p>
                         </div>
                     </div>
                     <label class="admin-switch">
