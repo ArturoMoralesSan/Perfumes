@@ -522,6 +522,38 @@ class FragranceStockTest extends TestCase
         $this->assertEquals(480, $this->grams());
     }
 
+    public function test_los_gramos_extras_bajan_el_perfumol(): void
+    {
+        $this->bottle(200);
+        $fijador = Aroma::where('gender', Aroma::FIXATIVE)->first();
+        DB::transaction(fn () => app(FragranceStockService::class)->addBottle($this->matriz->id, $fijador->id, 'en_uso', 200, null, $this->super->id));
+        $otra = Aroma::where('code', 'F1283')->first();
+        DB::transaction(fn () => app(FragranceStockService::class)->addBottle($this->matriz->id, $otra->id, 'en_uso', 200, null, $this->super->id));
+        $this->relleno->update(['fragrance_grams' => 12, 'perfumol_grams' => 18]);
+        $gramos = Product::where('unit', 'g')->first();
+        $gramos->update(['price' => 14]);
+        $quedan = fn () => [$this->grams(), (float) FragranceBottle::where('aroma_id', $fijador->id)->sum('grams')];
+        $vender = fn (int $extra, ?Aroma $aromaExtra = null) => $this->actingAs($this->vendedor)->post('/admin/pos', [
+            'items' => [
+                ['product_id' => $this->relleno->id, 'aroma_id' => $this->eros->id, 'quantity' => 1],
+                ['product_id' => $gramos->id, 'aroma_id' => ($aromaExtra ?? $this->eros)->id, 'quantity' => $extra],
+            ],
+            'payments' => [['payment_method_id' => PaymentMethod::where('code', 'cash')->value('id'), 'amount' => 135 + 14 * $extra]],
+        ])->assertSessionHasNoErrors();
+
+        // 12 + 5 extras = 17 g de fragancia y 18 - 5 = 13 g de perfumol.
+        $vender(5);
+        $this->assertEquals([183, 187], $quedan());
+
+        // Más extras que perfumol: no descuenta perfumol (nunca suma).
+        $vender(20);
+        $this->assertEquals([151, 187], $quedan());
+
+        // Gramos de otra fragancia no le quitan perfumol a este envase.
+        $vender(5, $otra);
+        $this->assertEquals([139, 169], $quedan());
+    }
+
     public function test_los_frascos_de_pizeta_pasan_a_en_uso(): void
     {
         $pizeta = $this->bottle(33, 'nuevos');

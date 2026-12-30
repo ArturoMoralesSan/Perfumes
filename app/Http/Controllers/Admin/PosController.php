@@ -273,7 +273,8 @@ class PosController extends Controller
                 $sale->update(['folio' => strtoupper($prefix).'-'.str_pad((string) $sale->id, 6, '0', STR_PAD_LEFT)]);
 
                 $gramsByAroma = [];
-                $perfumol = 0.0;
+                $perfumolLines = []; // gramos de perfumol por fragancia (obsequios aparte)
+                $extraGrams = [];    // gramos extras por fragancia (obsequios aparte)
 
                 foreach ($lines as [$product, $qty, $price, $lineTotal, $aromaId, $grams, $isGift, $giftReason]) {
                     $sale->items()->create([
@@ -287,7 +288,13 @@ class PosController extends Controller
                         'gift_reason' => $giftReason,
                     ]);
 
-                    $perfumol += FragranceStockService::perfumolFor($product, $qty);
+                    $key = $aromaId.($isGift ? '-obsequio' : '');
+
+                    if ($product->unit === 'g') {
+                        $extraGrams[$key] = ($extraGrams[$key] ?? 0) + $grams;
+                    } else {
+                        $perfumolLines[$key] = ($perfumolLines[$key] ?? 0) + FragranceStockService::perfumolFor($product, $qty);
+                    }
 
                     $inventory->move($branchId, $product->id, -$qty, 'venta', $sale, "Venta {$sale->folio}", $user->id);
 
@@ -303,6 +310,13 @@ class PosController extends Controller
                 }
 
                 // Perfumol: sale de los frascos de tipo Fijador, según los gramos capturados en cada producto.
+                // El envase no crece: cada gramo extra de la misma fragancia ocupa el lugar de un gramo de perfumol.
+                $perfumol = 0.0;
+
+                foreach ($perfumolLines as $key => $grams) {
+                    $perfumol += max($grams - ($extraGrams[$key] ?? 0), 0);
+                }
+
                 if ($perfumol > 0) {
                     $fixatives = Aroma::query()->where('gender', Aroma::FIXATIVE)->where('is_active', true)->orderBy('id')->pluck('id')->all();
 
