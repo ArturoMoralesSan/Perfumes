@@ -119,13 +119,17 @@ const changeBranch = (): void => {
     router.get(url, { branch_id: form.branch_id ?? undefined }, { preserveScroll: true });
 };
 
-// La clave indica el tipo: MF… unisex, M… caballero, F… dama.
+// La clave indica el tipo: MF… unisex, M… caballero, F… dama, FIJ… fijador.
 watch(
     () => form.code,
     (code) => {
         const c = String(code).toUpperCase();
 
-        if (c.startsWith('MF')) {
+        if (c.startsWith('FIJ')) {
+            form.gender = 'X';
+        } else if (form.gender === 'X') {
+            return; // fijador elegido a mano: su clave es libre
+        } else if (c.startsWith('MF')) {
             form.gender = 'MF';
         } else if (c.startsWith('M')) {
             form.gender = 'M';
@@ -186,6 +190,7 @@ const submit = () => {
                         <select id="gender" v-model="form.gender" class="admin-form-input">
                             <option v-for="(label, key) in genders" :key="key" :value="key">{{ label }}</option>
                         </select>
+                        <p v-if="form.gender === 'X'" class="admin-form-help">No se elige al vender: se descuenta solo, según los gramos de perfumol de cada producto.</p>
                     </div>
                 </div>
 
@@ -251,7 +256,7 @@ const submit = () => {
                     </div>
                 </div>
 
-                <div v-if="canPrices" class="bottles-card">
+                <div v-if="canPrices && form.gender !== 'X'" class="bottles-card">
                     <div class="bottles-head">
                         <div>
                             <p class="admin-form-status-title">Precios especiales</p>

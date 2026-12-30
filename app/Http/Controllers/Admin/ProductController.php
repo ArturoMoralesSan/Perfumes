@@ -139,6 +139,8 @@ class ProductController extends Controller
                 'nullable', 'numeric', 'max:10000',
                 Rule::when($request->boolean('is_refillable') && $request->input('unit') !== 'g', ['gt:0'], ['min:0']),
             ],
+            // Opcional: 0 = no lleva perfumol.
+            'perfumol_grams' => ['nullable', 'numeric', 'min:0', 'max:10000'],
             'track_stock' => ['boolean'],
             'description' => ['nullable', 'string', 'max:2000'],
             'is_active' => ['boolean'],
@@ -148,6 +150,8 @@ class ProductController extends Controller
         ]);
 
         $data['fragrance_grams'] = (float) ($data['fragrance_grams'] ?? 0);
+
+        $data['perfumol_grams'] = (float) ($data['perfumol_grams'] ?? 0);
 
         return $data;
     }

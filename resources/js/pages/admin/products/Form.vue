@@ -33,6 +33,7 @@ const form = useForm({
     is_active: props.product?.is_active ?? true,
     is_refillable: props.product?.is_refillable ?? false,
     fragrance_grams: props.product ? Number(props.product.fragrance_grams ?? 0) : 0,
+    perfumol_grams: props.product ? Number(props.product.perfumol_grams ?? 0) : 0,
     track_stock: props.product?.track_stock ?? true,
 });
 
@@ -116,12 +117,18 @@ const submit = () => {
                 </div>
 
                 <div v-if="form.is_refillable && form.unit !== 'g'" class="admin-form-group">
-                    <label class="admin-form-label" for="fragrance_grams">Gramos de fragancia por pieza *</label>
+                    <label class="admin-form-label" for="fragrance_grams">Gramos de esencia (fragancia) por pieza *</label>
                     <input id="fragrance_grams" v-model.number="form.fragrance_grams" type="number" min="0.01" step="0.01" class="admin-form-input" :class="{ 'has-error': form.errors.fragrance_grams }" style="max-width: 220px" />
                     <p v-if="form.errors.fragrance_grams" class="admin-form-error">{{ form.errors.fragrance_grams }}</p>
                     <p class="admin-form-help">Gramos que se descuentan de los frascos de la fragancia por cada pieza vendida (ej. un relleno de 30 ml lleva 20 g). Sin este dato el producto no se puede vender.</p>
                 </div>
-                <p v-else-if="form.is_refillable" class="admin-form-help">Producto en gramos: se descuenta del frasco la misma cantidad de gramos que se vende.</p>
+                <div v-if="form.is_refillable && form.unit !== 'g'" class="admin-form-group">
+                    <label class="admin-form-label" for="perfumol_grams">Gramos de perfumol (fijador) por pieza</label>
+                    <input id="perfumol_grams" v-model.number="form.perfumol_grams" type="number" min="0" step="0.01" class="admin-form-input" :class="{ 'has-error': form.errors.perfumol_grams }" style="max-width: 220px" />
+                    <p v-if="form.errors.perfumol_grams" class="admin-form-error">{{ form.errors.perfumol_grams }}</p>
+                    <p class="admin-form-help">Gramos que se descuentan de los frascos de tipo Fijador (en Fragancias) por cada pieza vendida. Déjalo en 0 si no lleva.</p>
+                </div>
+                <p v-if="form.is_refillable && form.unit === 'g'" class="admin-form-help">Producto en gramos: se descuenta del frasco la misma cantidad de gramos que se vende.</p>
 
                 <div class="admin-form-status">
                     <div class="admin-form-status-content">

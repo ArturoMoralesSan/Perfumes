@@ -36,13 +36,14 @@ class AromaController extends Controller
         [$branchId, $bottles] = $this->bottlesInput($request);
         $prices = $this->pricesInput($request);
 
-        DB::transaction(function () use ($data, $branchId, $bottles, $prices, $stock, $request) {
+        $notice = null;
+        DB::transaction(function () use ($data, $branchId, $bottles, $prices, $stock, $request, &$notice) {
             $aroma = Aroma::create($data);
             $this->syncPrices($aroma, $prices);
-            $this->syncBottles($aroma, $branchId, $bottles, $stock, $request->user()->id);
+            $notice = $this->syncBottles($aroma, $branchId, $bottles, $stock, $request->user()->id);
         });
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Fragancia creada correctamente.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => trim("Fragancia creada correctamente. {$notice}")]);
 
         return redirect()->route('admin.fragrance-stock.index', array_filter(['branch_id' => $branchId, 'search' => $data['code']]));
     }
@@ -58,13 +59,14 @@ class AromaController extends Controller
         [$branchId, $bottles] = $this->bottlesInput($request);
         $prices = $this->pricesInput($request);
 
-        DB::transaction(function () use ($aroma, $data, $branchId, $bottles, $prices, $stock, $request) {
+        $notice = null;
+        DB::transaction(function () use ($aroma, $data, $branchId, $bottles, $prices, $stock, $request, &$notice) {
             $aroma->update($data);
             $this->syncPrices($aroma, $prices);
-            $this->syncBottles($aroma, $branchId, $bottles, $stock, $request->user()->id);
+            $notice = $this->syncBottles($aroma, $branchId, $bottles, $stock, $request->user()->id);
         });
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Fragancia actualizada correctamente.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => trim("Fragancia actualizada correctamente. {$notice}")]);
 
         return redirect()->route('admin.fragrance-stock.index', array_filter(['branch_id' => $branchId, 'search' => $data['code']]));
     }
@@ -120,10 +122,10 @@ class AromaController extends Controller
         return Product::query()->where('is_refillable', true);
     }
 
-    /** Precios especiales del formulario; null = no se tocan (sin permiso o no enviados). */
+    /** Precios especiales del formulario; null = no se tocan (sin permiso, no enviados o fijador). */
     private function pricesInput(Request $request): ?array
     {
-        if (! $request->user()->can('products.edit') || ! $request->has('prices')) {
+        if (! $request->user()->can('products.edit') || ! $request->has('prices') || $request->input('gender') === Aroma::FIXATIVE) {
             return null;
         }
 
@@ -187,12 +189,14 @@ class AromaController extends Controller
         return [$branchId, $data['bottles'] ?? []];
     }
 
-    /** Crea, ajusta o da de baja los frascos de la fragancia en la sucursal. */
-    private function syncBottles(Aroma $aroma, ?int $branchId, array $bottles, FragranceStockService $stock, int $userId): void
+    /** Crea, ajusta o da de baja los frascos de la fragancia en la sucursal. Devuelve el aviso si uno pasó a "En uso". */
+    private function syncBottles(Aroma $aroma, ?int $branchId, array $bottles, FragranceStockService $stock, int $userId): ?string
     {
         if (! $branchId) {
-            return;
+            return null;
         }
+
+        $finished = false;
 
         foreach ($bottles as $row) {
             $existing = ! empty($row['id'])
@@ -206,23 +210,35 @@ class AromaController extends Controller
                     continue;
                 }
 
+                $finished = $finished || ($existing->location === 'en_uso' && $row['location'] === 'terminado');
                 $existing->update(['location' => $row['location'], 'notes' => $row['notes'] ?? null]);
                 $stock->setGrams($existing, (float) $row['grams'], 'Gramos pesados en báscula', $userId);
             } elseif (empty($row['remove'])) {
                 $stock->addBottle($branchId, $aroma->id, $row['location'], (float) $row['grams'], $row['notes'] ?? null, $userId);
             }
         }
+
+        // Lo que estaba en uso quedó en 0 g o se marcó terminado: entra el siguiente.
+        $empty = FragranceBottle::query()->where('branch_id', $branchId)->where('aroma_id', $aroma->id)
+            ->where('location', 'en_uso')->where('grams', '<=', 0)->exists();
+
+        return $finished || $empty ? $stock->refillInUse($branchId, $aroma->id, $userId) : null;
     }
 
     private function validated(Request $request, ?Aroma $aroma = null): array
     {
+        // El fijador no sigue las claves M / F / MF: puede llevar letras y números (ej. FIJ).
+        $codeFormat = $request->input('gender') === Aroma::FIXATIVE ? 'regex:/^[A-Z0-9-]+$/i' : 'regex:/^(MF|M|F)\d+$/i';
+
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:20', 'regex:/^(MF|M|F)\d+$/i', Rule::unique('aromas', 'code')->ignore($aroma?->id)],
+            'code' => ['required', 'string', 'max:20', $codeFormat, Rule::unique('aromas', 'code')->ignore($aroma?->id)],
             'name' => ['required', 'string', 'max:255'],
             'gender' => ['required', Rule::in(array_keys(Aroma::GENDERS))],
             'is_active' => ['boolean'],
         ], [
-            'code.regex' => 'La clave debe ser M, F o MF seguida de números (ej. M1092).',
+            'code.regex' => $request->input('gender') === Aroma::FIXATIVE
+                ? 'La clave solo puede llevar letras, números y guiones (ej. FIJ).'
+                : 'La clave debe ser M, F o MF seguida de números (ej. M1092).',
         ]);
 
         $data['code'] = strtoupper($data['code']);

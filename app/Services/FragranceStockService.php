@@ -36,6 +36,16 @@ class FragranceStockService
         return round((float) $product->fragrance_grams * $quantity, 2);
     }
 
+    /** Gramos de perfumol (fijador) que lleva una línea de venta. Los productos por gramo no llevan. */
+    public static function perfumolFor(Product $product, int $quantity): float
+    {
+        if (! $product->is_refillable || $product->unit === 'g') {
+            return 0.0;
+        }
+
+        return round((float) $product->perfumol_grams * $quantity, 2);
+    }
+
     /** Gramos disponibles de una fragancia en la sucursal. */
     public function available(int $branchId, int $aromaId): float
     {
@@ -46,27 +56,102 @@ class FragranceStockService
     }
 
     /**
-     * Descuenta gramos de los frascos de la fragancia.
-     * Primero los frascos "En uso" y luego los demás según el orden de uso de los lugares
-     * (se acomoda en Fragancias); en cada lugar, el de menos gramos primero.
-     * Si uno no alcanza, se completa con el siguiente.
-     * El frasco que se vacía pasa a "Terminado" y, si ya no queda ninguno en uso, el siguiente pasa a "En uso".
+     * Descuenta gramos del frasco "En uso". Cuando se vacía pasa a "Terminado" y entra el siguiente
+     * según el orden de uso de los lugares (se acomoda en Fragancias), de 240 g en 240 g.
      * Con 0 g (producto sin gramos capturados) no descuenta, pero la fragancia debe tener stock.
      *
+     * @param  int|array<int, int>  $aromaIds  Varias claves solo para los fijadores: se toman como un mismo inventario.
      * @return string|null Aviso para el vendedor cuando se terminó un frasco.
      */
-    public function consume(int $branchId, int $aromaId, float $grams, ?Model $reference = null, ?string $notes = null, ?int $userId = null): ?string
+    public function consume(int $branchId, int|array $aromaIds, float $grams, ?Model $reference = null, ?string $notes = null, ?int $userId = null): ?string
     {
         $this->ensureTransaction();
         $grams = max(round($grams, 2), 0.0);
+        $aromaIds = (array) $aromaIds;
 
+        $bottles = $this->bottlesInOrder($branchId, $aromaIds);
+        $available = round($bottles->sum('grams'), 2);
+
+        if ($available + 0.001 < max($grams, 0.01)) {
+            $aroma = Aroma::find($aromaIds[0]);
+
+            throw new RuntimeException($grams > 0
+                ? sprintf('No se puede rellenar con %s %s por falta de stock: hay %s g y se necesitan %s g.', $aroma?->code, $aroma?->name, self::format($available), self::format($grams))
+                : sprintf('No se puede rellenar con %s %s: no hay stock de esta fragancia.', $aroma?->code, $aroma?->name));
+        }
+
+        if ($grams <= 0) {
+            return null;
+        }
+
+        $pending = $grams;
+        $finished = null;
+        $opened = null;
+
+        while (true) {
+            $current = $bottles->first(fn (FragranceBottle $b) => $b->location === 'en_uso' && $b->grams > 0);
+
+            if (! $current) {
+                $opened = $this->openNext($bottles, $reference, $userId) ?? $opened;
+                $current = $opened && $opened['bottle']->grams > 0 ? $opened['bottle'] : null;
+            }
+
+            if ($pending <= 0 || ! $current) {
+                break;
+            }
+
+            $take = round(min($current->grams, $pending), 2);
+            $this->change($current, -$take, 'venta', $reference, $notes, $userId);
+            $pending = round($pending - $take, 2);
+
+            if ($current->grams <= 0) {
+                $this->relocate($current, 'terminado', $reference, $userId);
+                $finished = $current;
+            }
+        }
+
+        if (! $finished) {
+            return $opened ? $this->openedNotice($opened) : null;
+        }
+
+        $aroma = Aroma::find($finished->aroma_id);
+        $left = $bottles->contains(fn (FragranceBottle $b) => $b->grams > 0);
+
+        return "Se terminó un frasco de {$aroma?->code} {$aroma?->name}. ".match (true) {
+            $opened && $opened['bottle']->grams > 0 => "Ahora está en uso uno de \"{$opened['from']}\" con ".self::format($opened['bottle']->grams).' g.',
+            $left => 'Sigue el otro que está en uso.',
+            default => 'Ya no quedan frascos con gramos.',
+        };
+    }
+
+    /**
+     * Si lo que está "En uso" quedó en 0 g, pasa el siguiente sin esperar a una venta.
+     *
+     * @return string|null Aviso cuando pasó un frasco.
+     */
+    public function refillInUse(int $branchId, int $aromaId, ?int $userId = null): ?string
+    {
+        $this->ensureTransaction();
+        $bottles = $this->bottlesInOrder($branchId, [$aromaId]);
+
+        if ($bottles->contains(fn (FragranceBottle $b) => $b->location === 'en_uso' && $b->grams > 0)) {
+            return null;
+        }
+
+        $opened = $this->openNext($bottles, null, $userId);
+
+        return $opened ? $this->openedNotice($opened) : null;
+    }
+
+    /** Frascos de la fragancia en el orden en que se usan; en cada lugar, el de menos gramos primero. */
+    private function bottlesInOrder(int $branchId, array $aromaIds): Collection
+    {
         $order = FragranceLocationOrder::ordered();
         $places = implode(', ', array_fill(0, count($order), '?'));
 
-        $bottles = FragranceBottle::query()
+        return FragranceBottle::query()
             ->where('branch_id', $branchId)
-            ->where('aroma_id', $aromaId)
-            ->where('grams', '>', 0)
+            ->whereIn('aroma_id', $aromaIds)
             // FIELD da 0 a un lugar fuera de la lista: esos van al final.
             ->orderByRaw("FIELD(location, {$places}) = 0", $order)
             ->orderByRaw("FIELD(location, {$places})", $order)
@@ -74,62 +159,53 @@ class FragranceStockService
             ->orderBy('id')
             ->lockForUpdate()
             ->get();
-
-        $available = round($bottles->sum('grams'), 2);
-
-        if ($available + 0.001 < max($grams, 0.01)) {
-            $aroma = Aroma::find($aromaId);
-
-            throw new RuntimeException($grams > 0
-                ? sprintf('No se puede rellenar con %s %s por falta de stock: hay %s g y se necesitan %s g.', $aroma?->code, $aroma?->name, self::format($available), self::format($grams))
-                : sprintf('No se puede rellenar con %s %s: no hay stock de esta fragancia.', $aroma?->code, $aroma?->name));
-        }
-
-        $pending = $grams;
-
-        foreach ($bottles as $bottle) {
-            if ($pending <= 0) {
-                break;
-            }
-
-            $take = round(min($bottle->grams, $pending), 2);
-            $this->change($bottle, -$take, 'venta', $reference, $notes, $userId);
-            $pending = round($pending - $take, 2);
-        }
-
-        return $grams > 0 ? $this->rotate($bottles, $aromaId, $reference, $userId) : null;
     }
 
     /**
-     * Después de vender: los frascos vacíos pasan a "Terminado" y el siguiente con gramos a "En uso".
-     * Los frascos sin gramos capturados no entran, porque no se sabe cuánto tienen.
+     * Pasa a "En uso" el siguiente frasco con gramos; el que estaba en uso con 0 g queda "Terminado".
+     * Si tiene más de 240 g, solo pasan 240 g y el resto se queda en su lugar.
      *
-     * @param  Collection<int, FragranceBottle>  $bottles  Frascos que tenían gramos, en el orden en que se usan.
+     * @param  Collection<int, FragranceBottle>  $bottles  Frascos en orden de uso; se le agrega el nuevo si se separa.
+     * @return array{bottle: FragranceBottle, from: string, rest: float}|null
      */
-    private function rotate(Collection $bottles, int $aromaId, ?Model $reference, ?int $userId): ?string
+    private function openNext(Collection $bottles, ?Model $reference, ?int $userId): ?array
     {
-        $empty = $bottles->filter(fn (FragranceBottle $b) => $b->grams <= 0);
-        $empty->each(fn (FragranceBottle $b) => $this->relocate($b, 'terminado', $reference, $userId));
+        $next = $bottles->first(fn (FragranceBottle $b) => $b->grams > 0);
 
-        $left = $bottles->filter(fn (FragranceBottle $b) => $b->grams > 0);
-        $next = $left->contains('location', 'en_uso') ? null : $left->first();
-        $from = $next ? (FragranceBottle::LOCATIONS[$next->location] ?? $next->location) : null;
-
-        if ($next) {
-            $this->relocate($next, 'en_uso', $reference, $userId);
-        }
-
-        if ($empty->isEmpty()) {
+        if (! $next) {
             return null;
         }
 
-        $aroma = Aroma::find($aromaId);
+        $bottles->filter(fn (FragranceBottle $b) => $b->location === 'en_uso' && $b->grams <= 0)
+            ->each(fn (FragranceBottle $b) => $this->relocate($b, 'terminado', $reference, $userId));
 
-        return "Se terminó un frasco de {$aroma?->code} {$aroma?->name}. ".match (true) {
-            $next !== null => "Ahora está en uso uno de \"{$from}\" con ".self::format($next->grams).' g.',
-            $left->isNotEmpty() => 'Sigue el otro que está en uso.',
-            default => 'Ya no quedan frascos con gramos.',
-        };
+        $from = FragranceBottle::LOCATIONS[$next->location] ?? $next->location;
+
+        if ($next->grams <= FragranceBottle::IN_USE_GRAMS) {
+            $this->relocate($next, 'en_uso', $reference, $userId);
+
+            return ['bottle' => $next, 'from' => $from, 'rest' => 0.0];
+        }
+
+        $bottle = FragranceBottle::create([
+            'branch_id' => $next->branch_id,
+            'aroma_id' => $next->aroma_id,
+            'location' => 'en_uso',
+            'grams' => 0,
+            'notes' => $next->notes,
+        ]);
+        $notes = "Automático: de {$from} a En uso";
+        $this->change($next, -FragranceBottle::IN_USE_GRAMS, 'lugar', $reference, $notes, $userId);
+        $this->change($bottle, FragranceBottle::IN_USE_GRAMS, 'lugar', $reference, $notes, $userId);
+        $bottles->push($bottle);
+
+        return ['bottle' => $bottle, 'from' => $from, 'rest' => $next->grams];
+    }
+
+    private function openedNotice(array $opened): string
+    {
+        return "Pasó a En uso un frasco de \"{$opened['from']}\" con ".self::format($opened['bottle']->grams).' g'
+            .($opened['rest'] > 0 ? ' (quedan '.self::format($opened['rest'])." g en \"{$opened['from']}\")." : '.');
     }
 
     /** Cambia el lugar del frasco y lo deja en el historial (los gramos no cambian). */

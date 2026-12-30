@@ -20,6 +20,7 @@ class Product extends Model
         'unit',
         'is_refillable',
         'fragrance_grams',
+        'perfumol_grams',
         'track_stock',
         'image',
         'type',
@@ -38,6 +39,7 @@ class Product extends Model
         'is_active' => 'boolean',
         'is_refillable' => 'boolean',
         'fragrance_grams' => 'float',
+        'perfumol_grams' => 'float',
         'track_stock' => 'boolean',
     ];
 

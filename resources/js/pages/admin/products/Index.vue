@@ -103,6 +103,7 @@ const destroy = async (p: any) => {
                                 <span v-else-if="p.unit === 'g'" class="muted">1 g por gramo</span>
                                 <span v-else-if="Number(p.fragrance_grams) > 0">{{ Number(p.fragrance_grams) }} g c/u</span>
                                 <span v-else class="badge badge-red" title="No descuenta gramos del inventario de fragancias hasta capturarlo">Sin capturar</span>
+                                <div v-if="p.is_refillable && p.unit !== 'g' && Number(p.perfumol_grams) > 0" class="muted">+ {{ Number(p.perfumol_grams) }} g perfumol (fijador)</div>
                             </td>
                             <td class="num">
                                 <span v-if="Number(p.price) > 0">{{ money(p.price) }}</span>

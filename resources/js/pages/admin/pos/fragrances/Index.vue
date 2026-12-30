@@ -64,7 +64,9 @@ const search = () => applyFilters(admin.fragranceStock.index().url, f);
 const columns = Object.fromEntries(Object.entries(props.locations).filter(([key]) => key !== 'terminado'));
 
 const grams = (g: number): string => `${num(Math.round(g * 100) / 100)} g`;
-const genderBadge: Record<string, string> = { M: 'badge-blue', F: 'badge-purple', MF: 'badge-green' };
+/** Gramos que hay en cada lugar. */
+const gramsAt = (r: Row, key: string): number => r.bottles.filter((b) => b.location === key).reduce((s, b) => s + Number(b.grams), 0);
+const genderBadge: Record<string, string> = { M: 'badge-blue', F: 'badge-purple', MF: 'badge-green', X: 'badge-amber' };
 
 /* ------- Filas abiertas ------- */
 const open = ref<Set<number>>(new Set());
@@ -173,7 +175,7 @@ const destroyAroma = async (row: Row): Promise<void> => {
         <div v-if="canEditAroma" class="pos-filters">
             <div style="flex: 1 1 100%">
                 <strong>Orden de uso</strong>
-                <p class="muted" style="margin: 2px 0 0">Cuando se termina el frasco en uso, se toma el siguiente según este orden. Aplica a todas las fragancias. Si eliges un número que ya tiene otro lugar, se intercambian.</p>
+                <p class="muted" style="margin: 2px 0 0">Cuando se termina el frasco en uso, se toma el siguiente según este orden, de 240 g en 240 g. Aplica a todas las fragancias. Si eliges un número que ya tiene otro lugar, se intercambian.</p>
             </div>
             <label>
                 {{ locations.en_uso }}
@@ -225,7 +227,7 @@ const destroyAroma = async (row: Row): Promise<void> => {
                                     <span v-if="r.pending" class="badge badge-amber" style="margin-left: 6px">{{ r.pending }} sin gramos</span>
                                 </td>
                                 <td><span class="badge" :class="genderBadge[r.gender]">{{ genders[r.gender] }}</span></td>
-                                <td v-for="(label, key) in columns" :key="key" class="num loc" :class="{ muted: !r.by_location[key] }">{{ r.by_location[key] || '—' }}</td>
+                                <td v-for="(label, key) in columns" :key="key" class="num loc" :class="{ muted: !r.by_location[key] }">{{ r.by_location[key] || '—' }}<div v-if="gramsAt(r, String(key)) > 0" class="muted" style="white-space: nowrap">{{ grams(gramsAt(r, String(key))) }}</div></td>
                                 <td class="num"><strong>{{ r.count }}</strong></td>
                                 <td class="num">
                                     <strong v-if="r.grams > 0">{{ grams(r.grams) }}</strong>

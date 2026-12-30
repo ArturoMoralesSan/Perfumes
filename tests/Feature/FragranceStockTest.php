@@ -418,6 +418,110 @@ class FragranceStockTest extends TestCase
         }
     }
 
+    public function test_perfumol_se_descuenta_como_una_fragancia_mas(): void
+    {
+        $perfumol = Aroma::where('gender', Aroma::FIXATIVE)->first();
+        $this->bottle(500);
+        $data = ['name' => 'RELLENO 30ML', 'unit' => 'pza', 'price' => 135, 'min_stock' => 0, 'is_refillable' => true, 'track_stock' => false, 'is_active' => true, 'fragrance_grams' => 20];
+        $save = fn ($g) => $this->actingAs($this->super)->put("/admin/products/{$this->relleno->id}", [...$data, 'perfumol_grams' => $g]);
+
+        // Sin perfumol capturado se vende igual que siempre.
+        $this->sell($this->relleno, 1, 135)->assertSessionHasNoErrors();
+
+        $save(-1)->assertSessionHasErrors('perfumol_grams');
+        $save(10)->assertSessionHasNoErrors();
+
+        // Lleva perfumol y no hay: no se vende ni se descuenta la fragancia.
+        $this->sell($this->relleno, 1, 135)->assertSessionHasErrors('sale');
+        $this->assertStringContainsString('PERFUMOL', session('errors')->first('sale'));
+        $this->assertEquals(480, $this->grams());
+
+        // Sus frascos se capturan en la misma pantalla, como los de cualquier fragancia.
+        $this->actingAs($this->super)->get("/admin/fragancias/{$perfumol->id}/edit")->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('genders.X', 'Fijador'));
+        $this->actingAs($this->super)->put("/admin/fragancias/{$perfumol->id}", [
+            'code' => 'FIJ', 'name' => 'PERFUMOL', 'gender' => 'X', 'is_active' => true, 'branch_id' => $this->matriz->id,
+            'bottles' => [['location' => 'en_uso', 'grams' => 15], ['location' => 'viejos', 'grams' => 100]],
+        ])->assertSessionHasNoErrors();
+        [$enUso, $viejo] = FragranceBottle::where('aroma_id', $perfumol->id)->orderBy('id')->get()->all();
+
+        // 2 piezas = 40 g de fragancia y 20 g de perfumol; se termina el frasco en uso y entra el siguiente.
+        $this->sell($this->relleno, 2, 270)->assertSessionHasNoErrors();
+        $this->assertEquals(440, $this->grams());
+        $this->assertEquals([0, 95], [$enUso->fresh()->grams, $viejo->fresh()->grams]);
+        $this->assertSame(['terminado', 'en_uso'], [$enUso->fresh()->location, $viejo->fresh()->location]);
+
+        // Los gramos sueltos no llevan perfumol.
+        $this->sell(Product::where('unit', 'g')->first(), 5, 70)->assertSessionHasNoErrors();
+        $this->assertEquals(95, $viejo->fresh()->grams);
+
+        // Al cancelar regresan los dos.
+        DB::transaction(fn () => app(FragranceStockService::class)->restore(Sale::orderByDesc('id')->skip(1)->first()));
+        $this->assertEquals([15, 100], [$enUso->fresh()->grams, $viejo->fresh()->grams]);
+        $this->assertEquals(475, $this->grams());
+
+        // No se elige al vender, pero sale en Fragancias.
+        $this->actingAs($this->vendedor)->post('/admin/pos', [
+            'items' => [['product_id' => $this->relleno->id, 'aroma_id' => $perfumol->id, 'quantity' => 1]],
+        ])->assertSessionHasErrors('items.0.aroma_id');
+        $this->actingAs($this->vendedor)->get('/admin/pos')
+            ->assertInertia(fn (Assert $page) => $page->where('aromas', fn ($a) => ! collect($a)->contains('code', 'FIJ')));
+        $this->actingAs($this->super)->get('/admin/inventario-fragancias?gender=X')
+            ->assertInertia(fn (Assert $page) => $page->has('rows', 1)->where('rows.0.code', 'FIJ'));
+    }
+
+    public function test_el_usuario_da_de_alta_sus_fijadores(): void
+    {
+        $this->bottle(500);
+        $this->relleno->update(['perfumol_grams' => 10]);
+        $nuevo = fn (string $code, string $gender, array $bottles = []) => $this->actingAs($this->super)->post('/admin/fragancias', [
+            'code' => $code, 'name' => 'fijador nuevo', 'gender' => $gender, 'is_active' => true, 'branch_id' => $this->matriz->id, 'bottles' => $bottles,
+        ]);
+
+        // La clave libre es solo para fijadores.
+        $nuevo('FIJ2', 'F')->assertSessionHasErrors('code');
+        $nuevo('FIJ2', 'X', [['location' => 'nuevos', 'grams' => 100]])->assertSessionHasNoErrors();
+        $fijador = Aroma::where('code', 'FIJ2')->first();
+
+        // Con varios fijadores se usa el que tenga gramos, primero el que está en uso.
+        $this->sell($this->relleno, 1, 135)->assertSessionHasNoErrors();
+        $this->assertEquals(90, FragranceBottle::where('aroma_id', $fijador->id)->sum('grams'));
+
+        // Los inactivos no se usan.
+        Aroma::where('gender', Aroma::FIXATIVE)->update(['is_active' => false]);
+        $this->sell($this->relleno, 1, 135)->assertSessionHasErrors('sale');
+        $this->assertStringContainsString('fijador', session('errors')->first('sale'));
+        $this->assertEquals(480, $this->grams());
+    }
+
+    public function test_pasan_a_en_uso_de_240_en_240_gramos(): void
+    {
+        $vacio = $this->bottle(0, 'en_uso');
+        $nuevos = $this->bottle(720, 'nuevos');
+        $porLugar = fn () => FragranceBottle::where('aroma_id', $this->eros->id)->where('grams', '>', 0)->orderBy('location')->get()
+            ->groupBy('location')->map(fn ($b) => (float) $b->sum('grams'))->all();
+        $guardar = fn (array $bottles) => $this->actingAs($this->super)->put("/admin/fragancias/{$this->eros->id}", [
+            'code' => 'M1092', 'name' => 'EROS', 'gender' => 'M', 'is_active' => true, 'branch_id' => $this->matriz->id, 'bottles' => $bottles,
+        ])->assertSessionHasNoErrors();
+
+        // Al guardar con el de uso en 0 g, brincan 240 g sin esperar una venta.
+        $guardar([['id' => $vacio->id, 'location' => 'en_uso', 'grams' => 0], ['id' => $nuevos->id, 'location' => 'nuevos', 'grams' => 720]]);
+        $this->assertSame('terminado', $vacio->fresh()->location);
+        $this->assertEquals(['en_uso' => 240, 'nuevos' => 480], $porLugar());
+
+        // 12 rellenos de 20 g lo terminan: entran otros 240 g.
+        $this->sell($this->relleno, 11, 1485)->assertSessionHasNoErrors();
+        $this->assertEquals(['en_uso' => 20, 'nuevos' => 480], $porLugar());
+        $this->sell($this->relleno, 1, 135)->assertSessionHasNoErrors();
+        $this->assertEquals(['en_uso' => 240, 'nuevos' => 240], $porLugar());
+
+        // Una venta mayor a un frasco sigue con el siguiente, y al cancelar no se pierden gramos.
+        $this->sell($this->relleno, 13, 1755)->assertSessionHasNoErrors();
+        $this->assertEquals(['en_uso' => 220], $porLugar());
+        DB::transaction(fn () => app(FragranceStockService::class)->restore(Sale::latest('id')->first()));
+        $this->assertEquals(480, $this->grams());
+    }
+
     public function test_los_frascos_de_pizeta_pasan_a_en_uso(): void
     {
         $pizeta = $this->bottle(33, 'nuevos');

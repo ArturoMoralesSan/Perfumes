@@ -19,6 +19,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -92,7 +93,8 @@ class PosController extends Controller
             'cash_received' => ['nullable', 'numeric', 'min:0'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
-            'items.*.aroma_id' => ['nullable', 'integer', 'exists:aromas,id'],
+            // El fijador se descuenta solo; no se vende como fragancia.
+            'items.*.aroma_id' => ['nullable', 'integer', Rule::exists('aromas', 'id')->whereNot('gender', Aroma::FIXATIVE)],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             'items.*.is_gift' => ['nullable', 'boolean'],
             'items.*.gift_reason' => ['nullable', 'string', 'max:255'],
@@ -271,6 +273,7 @@ class PosController extends Controller
                 $sale->update(['folio' => strtoupper($prefix).'-'.str_pad((string) $sale->id, 6, '0', STR_PAD_LEFT)]);
 
                 $gramsByAroma = [];
+                $perfumol = 0.0;
 
                 foreach ($lines as [$product, $qty, $price, $lineTotal, $aromaId, $grams, $isGift, $giftReason]) {
                     $sale->items()->create([
@@ -284,6 +287,8 @@ class PosController extends Controller
                         'gift_reason' => $giftReason,
                     ]);
 
+                    $perfumol += FragranceStockService::perfumolFor($product, $qty);
+
                     $inventory->move($branchId, $product->id, -$qty, 'venta', $sale, "Venta {$sale->folio}", $user->id);
 
                     // Toda línea con fragancia exige que haya stock de esa fragancia (aunque el producto no tenga gramos capturados).
@@ -295,6 +300,17 @@ class PosController extends Controller
                 // Gramos de fragancia: se descuentan de los frascos (sumando todas las líneas de cada fragancia).
                 foreach ($gramsByAroma as $aromaId => $grams) {
                     $bottleNotices[] = $fragrances->consume($branchId, $aromaId, $grams, $sale, "Venta {$sale->folio}", $user->id);
+                }
+
+                // Perfumol: sale de los frascos de tipo Fijador, según los gramos capturados en cada producto.
+                if ($perfumol > 0) {
+                    $fixatives = Aroma::query()->where('gender', Aroma::FIXATIVE)->where('is_active', true)->orderBy('id')->pluck('id')->all();
+
+                    if (! $fixatives) {
+                        throw new RuntimeException('No hay ningún fijador (perfumol) activo. Agrégalo en Fragancias con tipo Fijador.');
+                    }
+
+                    $bottleNotices[] = $fragrances->consume($branchId, $fixatives, $perfumol, $sale, "Venta {$sale->folio}", $user->id);
                 }
 
                 foreach ($validated['payments'] as $payment) {
@@ -329,6 +345,7 @@ class PosController extends Controller
 
         return Aroma::query()
             ->where('is_active', true)
+            ->where('gender', '!=', Aroma::FIXATIVE)
             ->with('prices:id,aroma_id,product_id,price')
             ->orderBy('name')
             ->get(['id', 'code', 'name', 'gender'])
