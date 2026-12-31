@@ -7,8 +7,10 @@ use App\Models\Branch;
 use App\Models\CashClosing;
 use App\Models\Sale;
 use App\Models\SaleCancellationRequest;
+use App\Models\SaleItem;
 use App\Services\CashClosingService;
 use App\Support\BranchAccess;
+use App\Support\SellerNotes;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -155,13 +157,28 @@ class CashClosingController extends Controller
     }
 
     /**
-     * PDF del cierre del día (arqueo, formas de pago, vendedores, productos y ventas).
+     * PDF del cierre del día (cuadre, notas por vendedor, gastos y productos).
      */
     public function pdf(Request $request, CashClosing $closing, CashClosingService $service): HttpResponse
     {
         BranchAccess::ensure($request->user(), $closing->branch_id);
 
-        return Pdf::loadView('pos.closing-pdf', [...$this->detail($closing, $service), 'appName' => config('app.name')])
+        $data = $this->detail($closing, $service);
+        [$cancelled, $valid] = $data['sales']->partition(fn (Sale $s) => $s->status === 'cancelled');
+
+        $items = SaleItem::query()
+            ->whereIn('sale_id', $valid->pluck('id'))
+            ->with(SellerNotes::RELATIONS)
+            ->orderBy('sale_id')
+            ->orderBy('id')
+            ->get();
+
+        return Pdf::loadView('pos.closing-pdf', [
+            ...$data,
+            'sellers' => SellerNotes::group($items),
+            'cancelled' => $cancelled,
+            'appName' => config('app.name'),
+        ])
             ->setPaper('letter')
             ->stream("cierre_{$closing->branch?->name}_{$closing->closing_date->format('Y-m-d')}.pdf");
     }

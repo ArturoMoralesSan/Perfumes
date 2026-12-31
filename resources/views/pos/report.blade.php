@@ -23,6 +23,9 @@
         .tbl th { background: #f3f4f6; text-align: left; font-size: 9px; text-transform: uppercase; padding: 4px 5px; border-bottom: 1px solid #d1d5db; }
         .tbl td { padding: 3px 5px; border-bottom: 1px solid #e5e7eb; }
         .tbl tr.sum td { font-weight: bold; border-top: 1px solid #1f2937; border-bottom: 0; }
+        .notes td { border-bottom: 0; vertical-align: top; }
+        .notes tr { page-break-inside: avoid; }
+        .notes tr.note td { border-top: 1px solid #9ca3af; }
         .r, .tbl th.r { text-align: right; }
         .c, .tbl th.c { text-align: center; }
         .kpi td { border: 1px solid #d1d5db; padding: 6px 8px; width: 33%; }
@@ -76,21 +79,20 @@
         </table>
 
         @if ($sellers->isNotEmpty())
-            <h2>Detalle por vendedor</h2>
-            @foreach ($sellers as $s)
-                <div class="block">
-                    <h3>{{ $s['name'] }} — {{ $s['sales'] }} {{ $s['sales'] === 1 ? 'venta' : 'ventas' }} · {{ $money($s['total']) }}</h3>
-                    <table class="tbl">
-                        <thead><tr><th>Producto / fragancia</th><th class="c">Cantidad</th><th class="r">Importe</th></tr></thead>
-                        <tbody>
-                            @foreach ($s['products'] as $p)
-                                <tr><td>{{ $p['label'] }}</td><td class="c">{{ $qty($p['units'], $p['unit']) }}</td><td class="r">{{ $money($p['total']) }}</td></tr>
-                            @endforeach
-                            <tr class="sum"><td>Total</td><td class="c">{{ number_format($s['units']) }}</td><td class="r">{{ $money($s['total']) }}</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            @endforeach
+            <h2>Notas por vendedor</h2>
+            @include('pos.partials.seller-notes')
+
+            <div class="block">
+                <h2>Total de todas las notas</h2>
+                <table class="tbl">
+                    <tbody>
+                        @foreach ($payments as $name => $amount)
+                            <tr><td>{{ $name }}</td><td class="r">{{ $money($amount) }}</td></tr>
+                        @endforeach
+                        <tr class="sum" style="font-size: 13px"><td>Total ({{ $totals['sales'] }} {{ $totals['sales'] === 1 ? 'nota' : 'notas' }}{{ $totals['gifts'] ? ' + '.$totals['gifts'].' de obsequio' : '' }})</td><td class="r">{{ $money($totals['total']) }}</td></tr>
+                    </tbody>
+                </table>
+            </div>
         @endif
     @else
         <h2>Ranking de productos</h2>

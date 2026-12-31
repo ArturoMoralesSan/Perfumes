@@ -547,6 +547,58 @@ class PosWorkflowTest extends TestCase
         $this->actingAs($this->vendedorCentro)->get("/admin/sales/{$sale->id}/pdf")->assertForbidden();
     }
 
+    public function test_pdf_de_vendedores_agrupa_por_nota_con_pagos_y_descuento(): void
+    {
+        $this->entry($this->matriz, 5);
+        $this->vendedor->givePermissionTo('sales.discount');
+        $line = ['product_id' => $this->carlos->id, 'aroma_id' => Aroma::where('code', 'M1092')->value('id'), 'quantity' => 2];
+
+        // Nota 1: 700 con 10 % de descuento y pago combinado. Nota 2: 350 en efectivo.
+        $this->actingAs($this->vendedor)->post('/admin/pos', [
+            'items' => [$line],
+            'discount_percent' => 10,
+            'payments' => [
+                ['payment_method_id' => $this->method('cash'), 'amount' => 130],
+                ['payment_method_id' => $this->method('card'), 'amount' => 500, 'reference' => 'V1'],
+            ],
+        ])->assertSessionHasNoErrors();
+        $this->sell($this->vendedor, 1, [['payment_method_id' => $this->method('cash'), 'amount' => 350]])->assertSessionHasNoErrors();
+
+        // Nota 3: solo obsequio, en $0.
+        $this->post('/admin/pos', ['items' => [$this->sampleLine()], 'payments' => []])->assertSessionHasNoErrors();
+
+        $data = null;
+        \Illuminate\Support\Facades\View::composer('pos.report', function ($view) use (&$data) {
+            $data = $view->getData();
+        });
+        $this->actingAs($this->super)->get('/admin/reports/pdf?type=sellers')->assertOk();
+
+        $notes = $data['sellers'][0]['notes'];
+        $this->assertCount(3, $notes);
+        $this->assertTrue($notes[2]['lines'][0]['gift']);
+        $this->assertEquals(0, $notes[2]['total']);
+        $this->assertSame(2, $data['totals']['sales']);
+        $this->assertSame(1, $data['totals']['gifts']);
+        $this->assertEquals(3, $data['totals']['units']);
+        $this->assertEquals(630, $notes[0]['total']);
+        $this->assertEquals(70, $notes[0]['discount']);
+        $this->assertCount(2, $notes[0]['payments']);
+        $this->assertEquals(980, $data['totals']['total']);
+        $this->assertEquals([480, 500], $data['payments']->sort()->values()->all());
+
+        // El PDF del cierre trae las mismas notas y cuadran con lo guardado.
+        $this->actingAs($this->vendedor)->post('/admin/closings', ['date' => today()->toDateString(), 'opening_cash' => 100, 'cash_counted' => 570])->assertSessionHasNoErrors();
+        $closing = CashClosing::first();
+        $closingData = null;
+        \Illuminate\Support\Facades\View::composer('pos.closing-pdf', function ($view) use (&$closingData) {
+            $closingData = $view->getData();
+        });
+        $this->get("/admin/closings/{$closing->id}/pdf")->assertOk();
+        $this->assertCount(3, $closingData['sellers'][0]['notes']);
+        $this->assertEquals($closing->total_sales, $closingData['sellers']->sum('total'));
+        $this->assertEquals(-10, $closing->difference);
+    }
+
     public function test_usuario_inactivo_no_inicia_sesion(): void
     {
         $this->vendedor->update(['is_active' => false]);

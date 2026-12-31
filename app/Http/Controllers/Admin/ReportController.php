@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\SaleItem;
 use App\Models\User;
 use App\Support\SalesFilters;
+use App\Support\SellerNotes;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
@@ -73,33 +74,18 @@ class ReportController extends Controller
         [$filters, $sales] = $this->base($request);
         $productId = $request->integer('product_id') ?: null;
 
-        $items = SaleItem::query()
+        $allItems = SaleItem::query()
             ->whereIn('sale_id', (clone $sales)->select('sales.id'))
-            ->where('is_gift', false) // los obsequios no cuentan como venta
             ->when($productId, fn ($q, $id) => $q->where('product_id', $id))
-            ->with(['sale:id,folio,sold_at,seller_id,branch_id,total', 'sale.seller:id,name', 'sale.branch:id,name', 'product:id,code,name,category,unit', 'aroma:id,code,name'])
+            ->with([...SellerNotes::RELATIONS, 'sale.branch:id,name'])
             ->get()
             ->sortBy(fn ($i) => $i->sale->sold_at)
             ->values();
+        // Los obsequios no cuentan como venta; solo se muestran dentro de las notas por vendedor.
+        $items = $allItems->where('is_gift', false)->values();
 
-        $label = fn ($i) => $i->product?->name.($i->aroma ? ' · '.$i->aroma->name : '');
-
-        // Por vendedor: resumen y lo que vendió cada uno (producto + fragancia).
-        $sellers = $items->groupBy(fn ($i) => $i->sale->seller?->name ?? 'Sin vendedor')
-            ->map(fn ($rows, $name) => [
-                'name' => $name,
-                'sales' => $rows->pluck('sale_id')->unique()->count(),
-                'units' => $rows->sum('quantity'),
-                'total' => $rows->sum('subtotal'),
-                'products' => $rows->groupBy($label)->map(fn ($r, $l) => [
-                    'label' => $l,
-                    'unit' => $r->first()->product?->unit,
-                    'units' => $r->sum('quantity'),
-                    'total' => $r->sum('subtotal'),
-                ])->sortByDesc('units')->values(),
-            ])
-            ->sortByDesc('total')
-            ->values();
+        // Por vendedor: cada nota con sus productos. Con un solo producto, la nota solo suma ese producto.
+        $sellers = SellerNotes::group($allItems, ! $productId);
 
         // Lo más vendido: ranking por producto y cada venta con su fecha y hora.
         $products = $items->groupBy('product_id')
@@ -138,11 +124,13 @@ class ReportController extends Controller
             'seller' => $filters['seller_id'] ? User::find($filters['seller_id'])?->name : null,
             'product' => $productId ? Product::find($productId)?->name : null,
             'totals' => [
-                'sales' => $items->pluck('sale_id')->unique()->count(),
+                'sales' => $type === 'sellers' ? $sellers->sum('sales') : $items->pluck('sale_id')->unique()->count(),
+                'gifts' => $sellers->sum('gifts'),
                 'units' => $items->sum('quantity'),
-                'total' => $items->sum('subtotal'),
+                'total' => $type === 'sellers' ? $sellers->sum('total') : $items->sum('subtotal'),
             ],
             'sellers' => $sellers,
+            'payments' => $productId ? collect() : SellerNotes::payments($allItems),
             'products' => $products,
             'showLines' => $type === 'products' && ($productId || $filters['from'] === $filters['to']),
         ])->setPaper('letter');
