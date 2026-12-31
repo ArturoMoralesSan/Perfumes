@@ -21,9 +21,6 @@ class FragranceBottle extends Model
         'terminado' => 'Terminado', // se vació al vender; ya no cuenta como frasco disponible
     ];
 
-    /** Gramos de un frasco: lo máximo que pasa a "En uso" cada vez. */
-    public const IN_USE_GRAMS = 240.0;
-
     protected $fillable = ['branch_id', 'aroma_id', 'location', 'grams', 'notes'];
 
     protected $casts = ['grams' => 'float'];

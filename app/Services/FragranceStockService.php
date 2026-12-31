@@ -57,7 +57,7 @@ class FragranceStockService
 
     /**
      * Descuenta gramos del frasco "En uso". Cuando se vacía pasa a "Terminado" y entra el siguiente
-     * según el orden de uso de los lugares (se acomoda en Fragancias), de 240 g en 240 g.
+     * según el orden de uso de los lugares (se acomoda en Fragancias), con todos sus gramos.
      * Con 0 g (producto sin gramos capturados) no descuenta, pero la fragancia debe tener stock.
      *
      * @param  int|array<int, int>  $aromaIds  Varias claves solo para los fijadores: se toman como un mismo inventario.
@@ -163,10 +163,10 @@ class FragranceStockService
 
     /**
      * Pasa a "En uso" el siguiente frasco con gramos; el que estaba en uso con 0 g queda "Terminado".
-     * Si tiene más de 240 g, solo pasan 240 g y el resto se queda en su lugar.
+     * Pasa completo, sin importar cuántos gramos tenga.
      *
-     * @param  Collection<int, FragranceBottle>  $bottles  Frascos en orden de uso; se le agrega el nuevo si se separa.
-     * @return array{bottle: FragranceBottle, from: string, rest: float}|null
+     * @param  Collection<int, FragranceBottle>  $bottles  Frascos en orden de uso.
+     * @return array{bottle: FragranceBottle, from: string}|null
      */
     private function openNext(Collection $bottles, ?Model $reference, ?int $userId): ?array
     {
@@ -181,31 +181,14 @@ class FragranceStockService
 
         $from = FragranceBottle::LOCATIONS[$next->location] ?? $next->location;
 
-        if ($next->grams <= FragranceBottle::IN_USE_GRAMS) {
-            $this->relocate($next, 'en_uso', $reference, $userId);
+        $this->relocate($next, 'en_uso', $reference, $userId);
 
-            return ['bottle' => $next, 'from' => $from, 'rest' => 0.0];
-        }
-
-        $bottle = FragranceBottle::create([
-            'branch_id' => $next->branch_id,
-            'aroma_id' => $next->aroma_id,
-            'location' => 'en_uso',
-            'grams' => 0,
-            'notes' => $next->notes,
-        ]);
-        $notes = "Automático: de {$from} a En uso";
-        $this->change($next, -FragranceBottle::IN_USE_GRAMS, 'lugar', $reference, $notes, $userId);
-        $this->change($bottle, FragranceBottle::IN_USE_GRAMS, 'lugar', $reference, $notes, $userId);
-        $bottles->push($bottle);
-
-        return ['bottle' => $bottle, 'from' => $from, 'rest' => $next->grams];
+        return ['bottle' => $next, 'from' => $from];
     }
 
     private function openedNotice(array $opened): string
     {
-        return "Pasó a En uso un frasco de \"{$opened['from']}\" con ".self::format($opened['bottle']->grams).' g'
-            .($opened['rest'] > 0 ? ' (quedan '.self::format($opened['rest'])." g en \"{$opened['from']}\")." : '.');
+        return "Pasó a En uso un frasco de \"{$opened['from']}\" con ".self::format($opened['bottle']->grams).' g.';
     }
 
     /** Cambia el lugar del frasco y lo deja en el historial (los gramos no cambian). */
@@ -291,7 +274,7 @@ class FragranceStockService
         return $bottle;
     }
 
-    /** Deja el frasco con los gramos pesados en la báscula. */
+    /** Deja el frasco con los gramos pesados en la báscula; si se vació pasa a "Terminado". */
     public function setGrams(FragranceBottle $bottle, float $grams, ?string $notes, ?int $userId): void
     {
         $this->ensureTransaction();
@@ -300,6 +283,11 @@ class FragranceStockService
 
         if (abs($diff) >= 0.01) {
             $this->change($bottle, $diff, 'ajuste', null, $notes, $userId);
+        }
+
+        // Ya se había pesado y quedó en 0 g: se terminó. Los que nunca se han pesado se quedan en su lugar.
+        if ($bottle->grams <= 0 && $bottle->movements()->where('grams_before', '>', 0)->exists()) {
+            $this->relocate($bottle, 'terminado', null, $userId);
         }
     }
 

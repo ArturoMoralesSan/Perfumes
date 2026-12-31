@@ -69,7 +69,7 @@ class SellerNotes
             ]),
             'lines' => $lines->map(fn ($i) => [
                 'product' => $i->product?->name,
-                'aroma' => $i->aroma?->name,
+                'aroma' => $i->aroma?->label(),
                 'unit' => $i->product?->unit,
                 'units' => $i->quantity,
                 'total' => $i->subtotal,

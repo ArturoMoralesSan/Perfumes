@@ -175,7 +175,7 @@ const destroyAroma = async (row: Row): Promise<void> => {
         <div v-if="canEditAroma" class="pos-filters">
             <div style="flex: 1 1 100%">
                 <strong>Orden de uso</strong>
-                <p class="muted" style="margin: 2px 0 0">Cuando se termina el frasco en uso, se toma el siguiente según este orden, de 240 g en 240 g. Aplica a todas las fragancias. Si eliges un número que ya tiene otro lugar, se intercambian.</p>
+                <p class="muted" style="margin: 2px 0 0">Cuando se termina el frasco en uso, se toma el siguiente según este orden, con todos sus gramos. Aplica a todas las fragancias. Si eliges un número que ya tiene otro lugar, se intercambian.</p>
             </div>
             <label>
                 {{ locations.en_uso }}

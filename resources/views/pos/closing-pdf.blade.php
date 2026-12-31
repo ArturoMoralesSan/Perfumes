@@ -177,7 +177,7 @@
             <thead><tr><th>Producto</th><th>Fragancia</th><th>Vendedor</th><th class="c">Cantidad</th><th class="r">Fragancia usada</th></tr></thead>
             <tbody>
                 @foreach ($gifts as $g)
-                    <tr><td>{{ $g['product'] }}</td><td>{{ $g['aroma'] ?? '—' }}</td><td>{{ $g['seller'] }}</td><td class="c">{{ $g['quantity'] }}{{ $g['unit'] === 'g' ? ' g' : '' }}</td><td class="r">{{ $g['grams'] > 0 ? $g['grams'].' g' : '—' }}</td></tr>
+                    <tr><td>{{ $g['product'] }}</td><td>{{ $g['aroma_pdf'] ?? '—' }}</td><td>{{ $g['seller'] }}</td><td class="c">{{ $g['quantity'] }}{{ $g['unit'] === 'g' ? ' g' : '' }}</td><td class="r">{{ $g['grams'] > 0 ? $g['grams'].' g' : '—' }}</td></tr>
                 @endforeach
             </tbody>
         </table>

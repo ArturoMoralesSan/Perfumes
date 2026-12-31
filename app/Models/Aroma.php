@@ -21,6 +21,12 @@ class Aroma extends Model
         return $this->gender === self::FIXATIVE;
     }
 
+    /** Clave y nombre, como sale en los PDF de reportes y cierre: "M1092 - EROS". */
+    public function label(): string
+    {
+        return "{$this->code} - {$this->name}";
+    }
+
     /** Precios especiales por producto. */
     public function prices(): HasMany
     {

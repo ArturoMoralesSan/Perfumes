@@ -53,6 +53,7 @@ class SaleItem extends Model
                 'product' => $r->product,
                 'unit' => $r->unit,
                 'aroma' => $r->aroma ? "{$r->aroma_code} · {$r->aroma}" : null,
+                'aroma_pdf' => $r->aroma ? "{$r->aroma_code} - {$r->aroma}" : null,
                 'seller' => $r->seller ?? 'Sin vendedor',
                 'quantity' => (int) $r->quantity,
                 'grams' => round((float) $r->grams, 2),

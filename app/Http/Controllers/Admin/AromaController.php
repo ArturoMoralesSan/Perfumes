@@ -210,7 +210,8 @@ class AromaController extends Controller
                     continue;
                 }
 
-                $finished = $finished || ($existing->location === 'en_uso' && $row['location'] === 'terminado');
+                $finished = $finished || ($existing->location === 'en_uso' && $row['location'] === 'terminado')
+                    || ($row['location'] === 'en_uso' && (float) $row['grams'] <= 0);
                 $existing->update(['location' => $row['location'], 'notes' => $row['notes'] ?? null]);
                 $stock->setGrams($existing, (float) $row['grams'], 'Gramos pesados en báscula', $userId);
             } elseif (empty($row['remove'])) {

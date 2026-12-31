@@ -108,7 +108,7 @@ class ReportController extends Controller
                     'folio' => $i->sale->folio,
                     'seller' => $i->sale->seller?->name ?? 'Sin vendedor',
                     'branch' => $i->sale->branch?->name,
-                    'aroma' => $i->aroma?->name,
+                    'aroma' => $i->aroma?->label(),
                     'units' => $i->quantity,
                     'total' => $i->subtotal,
                 ]),
